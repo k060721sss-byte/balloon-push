@@ -1,0 +1,214 @@
+:root {
+  --bg: #f1efea;
+  --ink: #111111;
+  --muted: #5b5a57;
+  --line: #d9d6cf;
+  --red: #e5332a;
+  --red-soft: #ef8a84;
+  --num: 'Space Grotesk', 'Pretendard', system-ui, sans-serif;
+  --kr: 'Pretendard', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--kr);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+.app {
+  max-width: 420px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: max(28px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--num);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.amount { margin-top: 26px; }
+.amount-label { font-size: 13px; color: var(--muted); }
+.amount-value {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: 68px;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+.app[data-phase='popped'] .amount-value { color: var(--red); }
+
+/* --- 풍선 --- */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 12px 0;
+}
+.balloon-svg { width: 100%; max-width: 320px; overflow: visible; }
+.limit {
+  fill: none;
+  stroke: var(--red-soft);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 4;
+  transition: opacity 0.2s;
+}
+.body, .knot { fill: var(--red); }
+.string { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; }
+.shine { fill: #fff; pointer-events: none; }
+.amount-value { transform-origin: left center; will-change: transform; }
+
+.mult {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(var(--punch, 1));
+  margin-top: -8px;
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: 34px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.app[data-phase='popped'] .mult { color: var(--red); }
+
+.app[data-phase='popped'] #balloon { visibility: hidden; }
+.shard { fill: var(--red); animation: shard 0.7s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes shard {
+  from { transform: translate(0, 0) rotate(0); opacity: 1; }
+  to   { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; }
+}
+.app.shake { animation: screenshake 0.35s; }
+@keyframes screenshake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-6px, 3px); }
+  40% { transform: translate(5px, -4px); }
+  60% { transform: translate(-3px, 2px); }
+  80% { transform: translate(2px, -1px); }
+}
+
+/* --- 게이지 --- */
+.meter-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--muted);
+}
+.meter-pct {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.meter-pct.hot { color: var(--red); }
+.meter-bar { height: 4px; background: var(--line); margin-top: 8px; }
+.meter-fill { height: 100%; width: 0; background: var(--ink); }
+.meter-fill.hot { background: var(--red); }
+.meter-bar[hidden], .zone-bar[hidden] { display: none; }
+
+/* --- 안전지대 바 (타이밍 모드) --- */
+.zone-bar {
+  position: relative;
+  height: 30px;
+  margin-top: 8px;
+}
+.zone-bar::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 13px;
+  height: 4px;
+  background: var(--line);
+}
+.zone {
+  position: absolute;
+  top: 8px;
+  height: 14px;
+  background: var(--ink);
+}
+.needle {
+  position: absolute;
+  top: 0;
+  width: 4px;
+  height: 30px;
+  margin-left: -2px;
+  background: var(--red);
+  border-radius: 2px;
+}
+.needle.out { opacity: 0.45; }
+.app.holding .needle.out { opacity: 1; box-shadow: 0 0 0 3px rgba(229, 51, 42, 0.25); }
+
+/* --- 모드 버튼 --- */
+.mode {
+  font-family: var(--num);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--ink);
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.mode.pending { border-style: dashed; color: var(--muted); }
+.top { align-items: center; }
+
+.last { margin-top: 14px; font-size: 13px; color: var(--muted); }
+
+/* --- 버튼 --- */
+.actions { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+.btn {
+  font-family: var(--kr);
+  font-weight: 700;
+  border-radius: 0;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.btn-primary {
+  height: 64px;
+  font-size: 19px;
+  background: var(--ink);
+  color: #fff;
+  border: none;
+  transition: transform 0.08s, background 0.08s;
+}
+.btn-primary.pressed { transform: scale(0.98); background: #2a2a2a; }
+.btn-secondary {
+  height: 52px;
+  font-size: 16px;
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+}
+.btn:disabled { opacity: 0.3; cursor: default; }
+.btn-secondary[hidden] { display: block; visibility: hidden; }
+
+/* 단계 상승: 안전지대가 갈라질 때 번쩍 */
+.zone-bar.reshuffle .zone { animation: reshuffle 0.45s ease-out; }
+@keyframes reshuffle {
+  0% { background: var(--red); transform: scaleY(1.8); }
+  100% { background: var(--ink); transform: scaleY(1); }
+}
