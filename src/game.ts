@@ -298,7 +298,7 @@ export function cashOut(s: GameState): number {
 /** 0~0.99 사이의 '한계까지' 게이지 (random 모드, 노이즈 섞인 힌트 기준) */
 export function gauge(s: GameState): number {
   if (s.phase === 'popped') return 1;
-  if (s.mode !== 'random') return 0;
+  if (s.mode !== 'random' || !(s.hintPoint > 1)) return 0;
   const g = (s.multiplier - 1) / (s.hintPoint - 1);
   return Math.min(0.99, Math.max(0, g));
 }
