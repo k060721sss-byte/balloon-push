@@ -15,8 +15,15 @@
     <header class="top">
       <span id="round">ROUND 01</span>
       <button class="mode" id="modeBtn" type="button">랜덤</button>
-      <span id="bank">BANK 50,000</span>
+      <span class="top-right">
+        <span id="bank">BANK 50,000</span>
+        <button class="sound" id="soundBtn" type="button" aria-label="소리 끄기">🔊</button>
+      </span>
     </header>
+    <p class="sub">
+      <span id="modeDesc"></span>
+      <span class="best" id="best"></span>
+    </p>
 
     <section class="amount">
       <p class="amount-label" id="amountLabel">지금 멈추면</p>
@@ -35,6 +42,11 @@
         <g id="shards"></g>
       </svg>
       <p class="mult" id="mult">x 1.0</p>
+      <div class="broke" id="broke" hidden>
+        <p class="broke-title">파산</p>
+        <p class="broke-stat" id="brokeStat"></p>
+        <p class="broke-quip" id="brokeQuip"></p>
+      </div>
     </section>
 
     <section class="meter">

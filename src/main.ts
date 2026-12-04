@@ -3,6 +3,8 @@ import {
   abortRound, canCashOut, canStartRound, cashOut, createGame, gauge, inZone, isBroke, payout,
   pressEnd, pressStart, resetGame, stagePending, startRound, tension, tick,
 } from './game';
+import { loadSave, snapshot, writeSave } from './save';
+import * as sound from './sound';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 
@@ -30,11 +32,21 @@ const el = {
   pump: $<HTMLButtonElement>('pump'),
   cash: $<HTMLButtonElement>('cash'),
   modeBtn: $<HTMLButtonElement>('modeBtn'),
+  soundBtn: $<HTMLButtonElement>('soundBtn'),
+  modeDesc: $('modeDesc'),
+  best: $('best'),
+  broke: $('broke'),
+  brokeStat: $('brokeStat'),
+  brokeQuip: $('brokeQuip'),
 };
 
 // ---------- 모드 ----------
 const MODE_KEY = 'balloon.mode';
 const MODE_NAME: Record<Mode, string> = { random: '랜덤', zone: '타이밍' };
+const MODE_DESC: Record<Mode, string> = {
+  random: '어디서 터질지 아무도 모름. 욕심 조절 게임',
+  zone: '바늘이 검은 칸일 때만 불 것. 갈수록 칸이 갈라짐',
+};
 
 function loadMode(): Mode {
   const q = new URLSearchParams(location.search).get('mode');
@@ -50,12 +62,22 @@ function loadMode(): Mode {
 let wantMode: Mode = loadMode();
 
 const s: GameState = createGame(wantMode);
+
+// ---------- 저장된 기록 ----------
+const saved = loadSave();
+/** 챙겨서 성공한 최고 배수 (파산해도 유지) */
+let best = saved?.best ?? 0;
+if (saved) {
+  s.bank = saved.bank;
+  s.round = saved.round;
+}
 /** 이번 판을 시작할 때의 '지난 판' 결과 */
 let prev: LastResult | null = null;
 /** 가장 최근에 터진 배수 → 점선 원 크기 */
 let lastPopAt: number | null = null;
 
 el.modeBtn.addEventListener('click', () => {
+  el.modeBtn.blur(); // 스페이스·엔터가 버튼을 누르지 않게
   wantMode = wantMode === 'random' ? 'zone' : 'random';
   try { localStorage.setItem(MODE_KEY, wantMode); } catch { /* 무시 */ }
   // 아직 안 불었으면 바로 새 모드로 다시 시작
@@ -74,6 +96,38 @@ function newRound() {
   // 새 풍선이 0에서 툭 튀어나오게
   vis.r = 0;
   vis.v = 0;
+}
+
+el.soundBtn.addEventListener('click', () => {
+  el.soundBtn.blur();
+  sound.unlock();
+  sound.setMuted(!sound.muted);
+});
+
+// ---------- 파산 ----------
+const QUIPS = [
+  '풍선은 죄가 없다.',
+  '욕심은 공기보다 가볍지 않았다.',
+  '폐활량만큼은 인정합니다.',
+  '숨은 쉬셨죠? 그럼 됐습니다.',
+  '이 정도면 풍선이 당신을 불었다.',
+];
+/** 파산 화면이 뜬 시각. 뜨자마자 손가락이 닿아 바로 재시작되는 걸 막음 */
+let brokeAt = 0;
+function showBroke() {
+  brokeAt = performance.now();
+  el.brokeStat.textContent = `${s.round}판 버팀 · ${best > 0 ? `최고 x ${fmtX(best)}` : '한 번도 못 챙김'}`;
+  el.brokeQuip.textContent = QUIPS[Math.floor(Math.random() * QUIPS.length)];
+  window.setTimeout(sound.broke, 450);
+}
+
+function doCash() {
+  const m = s.multiplier;
+  const won = cashOut(s);
+  if (won <= 0) return;
+  best = Math.max(best, m);
+  sound.cash();
+  navigator.vibrate?.(20);
 }
 
 // ---------- 풍선 물리 (스프링) ----------
@@ -98,6 +152,7 @@ function release() {
   activePointer = null;
   const wasHolding = s.holding;
   const staged = pressEnd(s);
+  sound.stopInflate();
   el.pump.classList.remove('pressed');
   if (wasHolding) kick(-70, 0); // 바람 멈추면 살짝 쪼그라들었다 출렁
   if (staged) {
@@ -106,17 +161,25 @@ function release() {
     void el.zoneBar.offsetWidth;
     el.zoneBar.classList.add('reshuffle');
     navigator.vibrate?.([15, 40, 15]);
+    sound.stageUp();
   }
 }
 
 function primaryDown() {
+  sound.unlock();
   if (s.phase === 'playing') {
     pressStart(s);
+    sound.startInflate();
     kick(110); // 첫 숨
     el.pump.classList.add('pressed');
     return true;
   }
-  if (isBroke(s)) resetGame(s);
+  if (isBroke(s)) {
+    if (performance.now() - brokeAt < 700) return false;
+    resetGame(s);
+    prev = null;
+    lastPopAt = null;
+  }
   if (canStartRound(s)) newRound();
   return false;
 }
@@ -135,10 +198,7 @@ el.pump.addEventListener('pointerup', onUp);
 el.pump.addEventListener('pointercancel', onUp);
 el.pump.addEventListener('lostpointercapture', onUp);
 
-el.cash.addEventListener('click', () => {
-  const won = cashOut(s);
-  if (won > 0) navigator.vibrate?.(20);
-});
+el.cash.addEventListener('click', doCash);
 
 // 데스크톱: 스페이스 꾹 = 불기, Enter = 챙기기
 window.addEventListener('keydown', (e) => {
@@ -147,7 +207,7 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) primaryDown();
   } else if (e.code === 'Enter') {
     e.preventDefault();
-    cashOut(s);
+    doCash();
   }
 });
 window.addEventListener('keyup', (e) => { if (e.code === 'Space') release(); });
@@ -204,6 +264,7 @@ function lastText(): string {
       ? `x ${fmtX(L.cashedAt)}에서 챙김 · x ${fmtX(L.popAt)}까지 버틸 수 있었음`
       : `x ${fmtX(L.cashedAt)}에서 챙김`;
   }
+  if (s.phase === 'gameover') return `판돈 ${fmt(s.stake)}도 없음. 처음부터 다시 하세요`;
   if (!prev) return s.mode === 'zone' ? '빨간 바늘이 검은 칸에 있을 때만 누르세요' : '첫 판입니다';
   if (prev.kind === 'popped' && prev.popAt) {
     const diff = Math.abs(prev.popAt - s.multiplier);
@@ -308,7 +369,10 @@ function render() {
   el.round.textContent = `ROUND ${String(Math.max(1, s.round)).padStart(2, '0')}`;
   el.bank.textContent = `BANK ${fmt(s.bank)}`;
 
-  if (s.phase === 'popped') {
+  if (s.phase === 'gameover') {
+    el.amountLabel.textContent = '남은 돈';
+    el.amountValue.textContent = fmt(s.bank);
+  } else if (s.phase === 'popped') {
     el.amountLabel.textContent = '터졌다';
     el.amountValue.textContent = '0';
   } else if (s.phase === 'cashed') {
@@ -353,6 +417,15 @@ function render() {
 
   el.last.textContent = lastText();
 
+  el.modeDesc.textContent = MODE_DESC[wantMode];
+  el.best.textContent = best > 0 ? `최고 x ${fmtX(best)}` : '';
+  el.soundBtn.textContent = sound.muted ? '🔇' : '🔊';
+  el.soundBtn.classList.toggle('off', sound.muted);
+  el.soundBtn.setAttribute('aria-label', sound.muted ? '소리 켜기' : '소리 끄기');
+  const broke = isBroke(s);
+  el.broke.hidden = !broke;
+  el.app.classList.toggle('is-broke', broke);
+
   if (s.phase === 'playing') {
     el.pump.textContent = s.holding ? '부는 중…' : '꾹 눌러서 불기';
     el.cash.hidden = false;
@@ -376,18 +449,24 @@ function frame(t: number) {
       burst(Math.max(40, vis.r));
       flash('shake', 400);
       navigator.vibrate?.([40, 30, 80]);
+      sound.pop();
+      if (isBroke(s)) showBroke();
     } else if (ev.type === 'step') {
       // 0.1 오를 때마다 '훅' 하고 한 번씩 부풀어 오르는 느낌
       kick(45 + 70 * danger(), 0.35);
       navigator.vibrate?.(danger() > 0.5 ? 12 : 4);
     }
   }
+  if (s.holding) sound.updateInflate(s.multiplier, danger());
   updateBalloon(dt);
   render();
+  writeSave(snapshot(s, best));
   requestAnimationFrame(frame);
 }
 
 newRound();
+// 저장된 돈이 판돈보다 적은 채로 들어오면 바로 파산 화면
+if (isBroke(s)) showBroke();
 requestAnimationFrame(frame);
 
 // 개발 중 콘솔에서 상태 확인/조작용

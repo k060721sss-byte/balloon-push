@@ -212,3 +212,54 @@ html, body {
   0% { background: var(--red); transform: scaleY(1.8); }
   100% { background: var(--ink); transform: scaleY(1); }
 }
+
+/* --- 소리 버튼·모드 설명·최고 기록 --- */
+.top-right { display: flex; align-items: center; gap: 8px; }
+.sound {
+  background: transparent;
+  border: none;
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px;
+  cursor: pointer;
+}
+.sound.off { opacity: 0.45; }
+.sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.best { font-family: var(--num); white-space: nowrap; color: var(--ink); }
+.best:empty { display: none; }
+
+/* --- 파산 카드 --- */
+.broke {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%) rotate(-3deg);
+  width: min(280px, 90%);
+  padding: 22px 18px 18px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+  text-align: center;
+  animation: broke-in 0.45s cubic-bezier(.3,1.6,.5,1) both;
+}
+.broke[hidden] { display: none; }
+.broke-title {
+  font-weight: 800;
+  font-size: 44px;
+  letter-spacing: -0.02em;
+  color: var(--red);
+  line-height: 1;
+}
+.broke-stat { margin-top: 12px; font-family: var(--num); font-size: 14px; }
+.broke-quip { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.app.is-broke #balloon, .app.is-broke .mult, .app.is-broke .limit { visibility: hidden; }
+@keyframes broke-in {
+  from { transform: translate(-50%, -50%) rotate(-12deg) scale(0.4); opacity: 0; }
+  to   { transform: translate(-50%, -50%) rotate(-3deg) scale(1); opacity: 1; }
+}
