@@ -124,10 +124,6 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 .meter-pct.hot { color: var(--red); }
-.meter-bar { height: 4px; background: var(--line); margin-top: 8px; }
-.meter-fill { height: 100%; width: 0; background: var(--ink); }
-.meter-fill.hot { background: var(--red); }
-.meter-bar[hidden], .zone-bar[hidden] { display: none; }
 
 /* --- 안전지대 바 (타이밍 모드) --- */
 .zone-bar {
@@ -160,18 +156,6 @@ html, body {
 .needle.out { opacity: 0.45; }
 .app.holding .needle.out { opacity: 1; box-shadow: 0 0 0 3px rgba(229, 51, 42, 0.25); }
 
-/* --- 모드 버튼 --- */
-.mode {
-  font-family: var(--num);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--ink);
-  padding: 3px 10px;
-  cursor: pointer;
-}
-.mode.pending { border-style: dashed; color: var(--muted); }
 .top { align-items: center; }
 
 .last { margin-top: 14px; font-size: 13px; color: var(--muted); }

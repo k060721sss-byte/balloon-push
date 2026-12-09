@@ -14,14 +14,13 @@
   <main class="app" id="app">
     <header class="top">
       <span id="round">ROUND 01</span>
-      <button class="mode" id="modeBtn" type="button">랜덤</button>
       <span class="top-right">
         <span id="bank">BANK 50,000</span>
         <button class="sound" id="soundBtn" type="button" aria-label="소리 끄기">🔊</button>
       </span>
     </header>
     <p class="sub">
-      <span id="modeDesc"></span>
+      <span>바늘이 검은 칸일 때만 불 것. 갈수록 칸이 갈라짐</span>
       <span class="best" id="best"></span>
     </p>
 
@@ -51,11 +50,10 @@
 
     <section class="meter">
       <div class="meter-row">
-        <span id="meterLabel">한계까지</span>
-        <span class="meter-pct" id="gaugePct">0%</span>
+        <span id="meterLabel"></span>
+        <span class="meter-pct" id="gaugePct"></span>
       </div>
-      <div class="meter-bar" id="gaugeBar"><div class="meter-fill" id="gaugeFill"></div></div>
-      <div class="zone-bar" id="zoneBar" hidden>
+      <div class="zone-bar" id="zoneBar">
         <div class="needle" id="needle"></div>
       </div>
       <p class="last" id="last">첫 판입니다</p>

@@ -1,6 +1,6 @@
 import {
-  type GameState, type LastResult, type Mode,
-  abortRound, canCashOut, canStartRound, cashOut, createGame, gauge, inZone, isBroke, payout,
+  type GameState, type LastResult,
+  canCashOut, canStartRound, cashOut, createGame, inZone, isBroke, payout,
   pressEnd, pressStart, resetGame, stagePending, startRound, tension, tick,
 } from './game';
 import { loadSave, snapshot, writeSave } from './save';
@@ -24,44 +24,19 @@ const el = {
   mult: $('mult'),
   meterLabel: $('meterLabel'),
   gaugePct: $('gaugePct'),
-  gaugeBar: $('gaugeBar'),
-  gaugeFill: $('gaugeFill'),
   zoneBar: $('zoneBar'),
   needle: $('needle'),
   last: $('last'),
   pump: $<HTMLButtonElement>('pump'),
   cash: $<HTMLButtonElement>('cash'),
-  modeBtn: $<HTMLButtonElement>('modeBtn'),
   soundBtn: $<HTMLButtonElement>('soundBtn'),
-  modeDesc: $('modeDesc'),
   best: $('best'),
   broke: $('broke'),
   brokeStat: $('brokeStat'),
   brokeQuip: $('brokeQuip'),
 };
 
-// ---------- 모드 ----------
-const MODE_KEY = 'balloon.mode';
-const MODE_NAME: Record<Mode, string> = { random: '랜덤', zone: '타이밍' };
-const MODE_DESC: Record<Mode, string> = {
-  random: '어디서 터질지 아무도 모름. 욕심 조절 게임',
-  zone: '바늘이 검은 칸일 때만 불 것. 갈수록 칸이 갈라짐',
-};
-
-function loadMode(): Mode {
-  const q = new URLSearchParams(location.search).get('mode');
-  if (q === 'zone' || q === 'random') return q;
-  try {
-    const v = localStorage.getItem(MODE_KEY);
-    if (v === 'zone' || v === 'random') return v;
-  } catch { /* 저장소 막힘 */ }
-  return 'random';
-}
-
-/** 다음 판부터 적용될 모드 */
-let wantMode: Mode = loadMode();
-
-const s: GameState = createGame(wantMode);
+const s: GameState = createGame();
 
 // ---------- 저장된 기록 ----------
 const saved = loadSave();
@@ -76,21 +51,12 @@ let prev: LastResult | null = null;
 /** 가장 최근에 터진 배수 → 점선 원 크기 */
 let lastPopAt: number | null = null;
 
-el.modeBtn.addEventListener('click', () => {
-  el.modeBtn.blur(); // 스페이스·엔터가 버튼을 누르지 않게
-  wantMode = wantMode === 'random' ? 'zone' : 'random';
-  try { localStorage.setItem(MODE_KEY, wantMode); } catch { /* 무시 */ }
-  // 아직 안 불었으면 바로 새 모드로 다시 시작
-  if (s.mode !== wantMode && abortRound(s)) newRound();
-});
-
 const fmt = (n: number) => Math.floor(n).toLocaleString('en-US');
 const fmtX = (m: number) => (Math.floor(m * 10 + 1e-9) / 10).toFixed(1);
 
 function newRound() {
   prev = s.last;
   if (prev?.kind === 'popped' && prev.popAt) lastPopAt = prev.popAt;
-  s.mode = wantMode;
   startRound(s, Math.random);
   el.shards.replaceChildren();
   // 새 풍선이 0에서 툭 튀어나오게
@@ -256,23 +222,18 @@ function balloonRadius(): number {
 function lastText(): string {
   const L = s.last;
   if (s.phase === 'popped' && L?.popAt) {
-    const why = L.mode === 'zone' ? '안전지대를 벗어남' : `판돈 ${fmt(s.stake)} 잃음`;
-    return `x ${fmtX(L.popAt)}에서 터짐 · ${why}`;
+    return `x ${fmtX(L.popAt)}에서 터짐 · 안전지대를 벗어남`;
   }
   if (s.phase === 'cashed' && L?.cashedAt) {
-    return L.popAt
-      ? `x ${fmtX(L.cashedAt)}에서 챙김 · x ${fmtX(L.popAt)}까지 버틸 수 있었음`
-      : `x ${fmtX(L.cashedAt)}에서 챙김`;
+    return `x ${fmtX(L.cashedAt)}에서 챙김`;
   }
   if (s.phase === 'gameover') return `판돈 ${fmt(s.stake)}도 없음. 처음부터 다시 하세요`;
-  if (!prev) return s.mode === 'zone' ? '빨간 바늘이 검은 칸에 있을 때만 누르세요' : '첫 판입니다';
+  if (!prev) return '빨간 바늘이 검은 칸에 있을 때만 누르세요';
   if (prev.kind === 'popped' && prev.popAt) {
     const diff = Math.abs(prev.popAt - s.multiplier);
     return `지난 판: x ${fmtX(prev.popAt)}에서 터짐 · ${fmtX(diff)} 차이`;
   }
-  return prev.popAt
-    ? `지난 판: x ${fmtX(prev.cashedAt!)}에서 챙김 (터짐 x ${fmtX(prev.popAt)})`
-    : `지난 판: x ${fmtX(prev.cashedAt!)}에서 챙김`;
+  return `지난 판: x ${fmtX(prev.cashedAt!)}에서 챙김`;
 }
 
 // ---------- 렌더 ----------
@@ -361,7 +322,6 @@ function syncZones() {
 }
 
 function render() {
-  const g = gauge(s);
   const r = vis.r;
 
   el.app.dataset.phase = s.phase;
@@ -386,38 +346,18 @@ function render() {
   el.mult.textContent = `x ${fmtX(s.multiplier)}`;
   el.mult.style.fontSize = `${Math.round(22 + (Math.max(40, r) - 40) * 0.14)}px`;
 
-  const zoneMode = s.mode === 'zone';
-  el.gaugeBar.hidden = zoneMode;
-  el.zoneBar.hidden = !zoneMode;
-  if (zoneMode) {
-    const safe = inZone(s);
-    el.meterLabel.textContent = stagePending(s)
-      ? `STAGE ${s.stage + 1} · 손 떼면 다음 단계`
-      : `STAGE ${s.stage + 1} · 안전지대에서만 불기`;
-    syncZones();
-    el.needle.style.left = `${(s.needle * 100).toFixed(2)}%`;
-    el.needle.classList.toggle('out', !safe);
-    el.gaugePct.textContent = s.phase !== 'playing' ? '' : safe ? 'SAFE' : 'OUT';
-    el.gaugePct.classList.toggle('hot', s.phase === 'playing' && !safe);
-  } else {
-    const pct = Math.round(g * 100);
-    el.meterLabel.textContent = '한계까지';
-    el.gaugePct.textContent = `${pct}%`;
-    el.gaugeFill.style.width = `${pct}%`;
-    const hot = g >= 0.8;
-    el.gaugePct.classList.toggle('hot', hot);
-    el.gaugeFill.classList.toggle('hot', hot);
-  }
-
-  el.modeBtn.textContent = s.mode === wantMode
-    ? MODE_NAME[s.mode]
-    : `${MODE_NAME[s.mode]} → ${MODE_NAME[wantMode]}`;
-  el.modeBtn.classList.toggle('pending', s.mode !== wantMode);
-  el.modeBtn.title = s.mode === wantMode ? '모드 바꾸기' : '다음 판부터 바뀜';
+  const safe = inZone(s);
+  el.meterLabel.textContent = stagePending(s)
+    ? `STAGE ${s.stage + 1} · 손 떼면 다음 단계`
+    : `STAGE ${s.stage + 1} · 안전지대에서만 불기`;
+  syncZones();
+  el.needle.style.left = `${(s.needle * 100).toFixed(2)}%`;
+  el.needle.classList.toggle('out', !safe);
+  el.gaugePct.textContent = s.phase !== 'playing' ? '' : safe ? 'SAFE' : 'OUT';
+  el.gaugePct.classList.toggle('hot', s.phase === 'playing' && !safe);
 
   el.last.textContent = lastText();
 
-  el.modeDesc.textContent = MODE_DESC[wantMode];
   el.best.textContent = best > 0 ? `최고 x ${fmtX(best)}` : '';
   el.soundBtn.textContent = sound.muted ? '🔇' : '🔊';
   el.soundBtn.classList.toggle('off', sound.muted);
