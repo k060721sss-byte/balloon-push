@@ -2,22 +2,15 @@
 
 export type Rng = () => number;
 
-/**
- * random: 터지는 지점이 판마다 무작위 (언제 멈출지 운과 욕심)
- * zone:   바늘이 안전지대에 있을 때만 불 수 있음 (타이밍 + 욕심)
- */
-export type Mode = 'random' | 'zone';
+// 바늘이 안전지대에 있을 때만 불 수 있음 (타이밍 + 욕심)
 
 export const CONFIG = {
   startBank: 50_000,
   stake: 1_200,
   /** 배수 = e^(GROWTH * 누른 초). 1.0x → 2.0x 약 2초 */
   growth: Math.LN2 / 2,
-  /** 하우스 엣지 (크래시 분포) */
-  edge: 0.01,
+  /** 저장된 최고 배수 상한 */
   maxPop: 100,
-  /** 게이지 힌트 노이즈 (로그 스케일 표준편차) */
-  hintNoise: 0.15,
 };
 
 export interface ZoneStage {
@@ -57,15 +50,13 @@ export type Phase = 'playing' | 'popped' | 'cashed' | 'gameover';
 
 export interface LastResult {
   kind: 'popped' | 'cashed';
-  mode: Mode;
-  /** 터진 배수 (random 모드는 챙겼어도 원래 터질 지점이 기록됨) */
+  /** 터진 배수 */
   popAt?: number;
   /** 챙긴 배수 */
   cashedAt?: number;
 }
 
 export interface GameState {
-  mode: Mode;
   round: number;
   bank: number;
   stake: number;
@@ -73,36 +64,18 @@ export interface GameState {
   holding: boolean;
   holdTime: number;
   multiplier: number;
-  popPoint: number;
-  /** 게이지가 기준으로 삼는 '대략적인' 한계 (random 모드) */
-  hintPoint: number;
-  /** zone 모드: 바늘 위치 0~1, 방향 ±1, 밖에 있던 시간 */
+  /** 바늘 위치 0~1, 방향 ±1, 밖에 있던 시간 */
   needle: number;
   needleDir: 1 | -1;
   outsideTime: number;
-  /** zone 모드: 현재 적용된 단계와 안전지대 (누르는 동안엔 절대 안 바뀜) */
+  /** 현재 적용된 단계와 안전지대 (누르는 동안엔 절대 안 바뀜) */
   stage: number;
   zones: Zone[];
   last: LastResult | null;
 }
 
-/** 크래시 분포: P(터짐 지점 >= x) = (1-edge)/x */
-export function rollPopPoint(rng: Rng): number {
-  const u = rng();
-  const p = (1 - CONFIG.edge) / Math.max(1e-9, 1 - u);
-  return Math.min(CONFIG.maxPop, Math.max(1.01, p));
-}
-
-/** 정규분포 난수 (Box–Muller) */
-function gaussian(rng: Rng): number {
-  const u = Math.max(1e-9, rng());
-  const v = rng();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
-
-export function createGame(mode: Mode = 'random'): GameState {
+export function createGame(): GameState {
   return {
-    mode,
     round: 0,
     bank: CONFIG.startBank,
     stake: CONFIG.stake,
@@ -110,8 +83,6 @@ export function createGame(mode: Mode = 'random'): GameState {
     holding: false,
     holdTime: 0,
     multiplier: 1,
-    popPoint: 1,
-    hintPoint: 1,
     needle: 0,
     needleDir: 1,
     outsideTime: 0,
@@ -134,27 +105,10 @@ export function startRound(s: GameState, rng: Rng): void {
   s.holdTime = 0;
   s.multiplier = 1;
   s.outsideTime = 0;
-  if (s.mode === 'random') {
-    s.popPoint = rollPopPoint(rng);
-    s.hintPoint = Math.max(1.01, s.popPoint * Math.exp(gaussian(rng) * CONFIG.hintNoise));
-  } else {
-    s.popPoint = Infinity; // 실수해야만 터짐
-    s.hintPoint = Infinity;
-    s.stage = 0;
-    s.zones = layoutZones(ZONE.stages[0], rng);
-    s.needle = 0;
-    s.needleDir = 1;
-  }
-}
-
-/** 아직 안 불었으면 판돈 돌려주고 판 취소 (모드 바꿀 때) */
-export function abortRound(s: GameState): boolean {
-  if (s.phase !== 'playing' || s.holdTime > 0) return false;
-  s.bank += s.stake;
-  s.round -= 1;
-  s.phase = 'gameover';
-  s.holding = false;
-  return true;
+  s.stage = 0;
+  s.zones = layoutZones(ZONE.stages[0], rng);
+  s.needle = 0;
+  s.needleDir = 1;
 }
 
 export function pressStart(s: GameState): void {
@@ -162,7 +116,7 @@ export function pressStart(s: GameState): void {
 }
 
 /**
- * 손을 뗌. zone 모드에서 단계가 올라갔으면 이때 안전지대를 새로 배치.
+ * 손을 뗌. 단계가 올라갔으면 이때 안전지대를 새로 배치.
  * @returns 단계가 바뀌었으면 true
  */
 export function pressEnd(s: GameState, rng: Rng = Math.random): boolean {
@@ -170,7 +124,7 @@ export function pressEnd(s: GameState, rng: Rng = Math.random): boolean {
   return applyStage(s, rng);
 }
 
-// ---------- zone 모드 ----------
+// ---------- 안전지대 ----------
 /** 배수 m에서 도달한 단계 */
 export function stageFor(m: number): number {
   let i = 0;
@@ -193,7 +147,7 @@ export function layoutZones(st: ZoneStage, rng: Rng): Zone[] {
 
 /** 누르고 있지 않을 때만 단계 반영 */
 function applyStage(s: GameState, rng: Rng): boolean {
-  if (s.mode !== 'zone' || s.phase !== 'playing' || s.holding) return false;
+  if (s.phase !== 'playing' || s.holding) return false;
   const next = stageFor(s.multiplier);
   if (next <= s.stage) return false;
   s.stage = next;
@@ -203,7 +157,7 @@ function applyStage(s: GameState, rng: Rng): boolean {
 
 /** 손 떼면 적용될 단계가 남아 있는지 */
 export function stagePending(s: GameState): boolean {
-  return s.mode === 'zone' && s.phase === 'playing' && stageFor(s.multiplier) > s.stage;
+  return s.phase === 'playing' && stageFor(s.multiplier) > s.stage;
 }
 
 export function needleSpeed(m: number): number {
@@ -235,13 +189,13 @@ export type TickEvent = { type: 'pop' } | { type: 'step'; tenth: number };
 function pop(s: GameState): void {
   s.holding = false;
   s.phase = 'popped';
-  s.last = { kind: 'popped', mode: s.mode, popAt: s.multiplier };
+  s.last = { kind: 'popped', popAt: s.multiplier };
 }
 
 /** dt 초만큼 시간 진행. 발생한 이벤트 반환 */
 export function tick(s: GameState, dt: number): TickEvent[] {
   if (s.phase !== 'playing' || dt <= 0) return [];
-  if (s.mode === 'zone') moveNeedle(s, dt);
+  moveNeedle(s, dt);
   if (!s.holding) {
     s.outsideTime = 0;
     return [];
@@ -252,19 +206,12 @@ export function tick(s: GameState, dt: number): TickEvent[] {
   s.holdTime += dt;
   s.multiplier = Math.exp(CONFIG.growth * s.holdTime);
 
-  if (s.multiplier >= s.popPoint) {
-    s.multiplier = s.popPoint;
-    pop(s);
-    return [{ type: 'pop' }];
-  }
-  if (s.mode === 'zone') {
-    if (inZone(s)) s.outsideTime = 0;
-    else {
-      s.outsideTime += dt;
-      if (s.outsideTime >= ZONE.grace) {
-        pop(s);
-        return [{ type: 'pop' }];
-      }
+  if (inZone(s)) s.outsideTime = 0;
+  else {
+    s.outsideTime += dt;
+    if (s.outsideTime >= ZONE.grace) {
+      pop(s);
+      return [{ type: 'pop' }];
     }
   }
 
@@ -286,28 +233,13 @@ export function cashOut(s: GameState): number {
   const won = payout(s);
   s.bank += won;
   s.phase = 'cashed';
-  s.last = {
-    kind: 'cashed',
-    mode: s.mode,
-    cashedAt: s.multiplier,
-    popAt: s.mode === 'random' ? s.popPoint : undefined,
-  };
+  s.last = { kind: 'cashed', cashedAt: s.multiplier };
   return won;
 }
 
-/** 0~0.99 사이의 '한계까지' 게이지 (random 모드, 노이즈 섞인 힌트 기준) */
-export function gauge(s: GameState): number {
-  if (s.phase === 'popped') return 1;
-  if (s.mode !== 'random' || !(s.hintPoint > 1)) return 0;
-  const g = (s.multiplier - 1) / (s.hintPoint - 1);
-  return Math.min(0.99, Math.max(0, g));
-}
-
-/** 연출용 긴장도 0~1 */
+/** 연출용 긴장도 0~1: 바늘이 안전지대 가장자리에 가까울수록 1 */
 export function tension(s: GameState): number {
   if (s.phase !== 'playing') return 0;
-  if (s.mode === 'random') return Math.max(0, (gauge(s) - 0.6) / 0.4);
-  // zone: 바늘이 안전지대 가장자리에 가까울수록 1
   const z = zoneAtNeedle(s);
   if (!z) return 1;
   return Math.min(1, Math.abs(s.needle - z.c) / (z.w / 2));
@@ -318,5 +250,5 @@ export function isBroke(s: GameState): boolean {
 }
 
 export function resetGame(s: GameState): void {
-  Object.assign(s, createGame(s.mode));
+  Object.assign(s, createGame());
 }
