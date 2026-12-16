@@ -29,11 +29,12 @@ export function unlock(): void {
     void loadFile('coin', coinUrl);
     void loadFile('deflate', deflateUrl);
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume(); // iOS는 잠금·전화 뒤 'interrupted'가 됨
 }
 
-// 아이폰 무음 스위치를 켜도 소리 나게. iOS 16.4+는 audioSession 'playback'으로,
-// 그 전 iOS나 그게 안 먹는 기기는 소리 없는 <audio>를 계속 틀어 Web Audio를 '미디어' 채널로 보냄.
+// 아이폰 무음 스위치를 켜도 소리 나게. iOS 16.4+는 audioSession 'playback'이면 미디어 채널로 나감.
+// 그보다 옛 iOS만 소리 없는 <audio>를 계속 틀어 같은 효과를 냄 (잠금 화면 재생 위젯이 뜨므로 꼭 필요할 때만).
+// 게임 안에서 소리를 끄면 'ambient'로 내려 다른 앱 음악을 끊지 않음.
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 let keepAlive: HTMLAudioElement | null = null;
 
@@ -50,11 +51,12 @@ function silentWavUrl(): string {
 
 function mediaChannel(): void {
   if (!IOS || document.hidden) return;
-  if (muted) { keepAlive?.pause(); return; } // 게임 소리 끄면 다른 앱 음악을 끊지 않게
-  try {
-    const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
-    if (s) s.type = 'playback';
-  } catch { /* 무시 */ }
+  const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+  if (session) {
+    try { session.type = muted ? 'ambient' : 'playback'; } catch { /* 무시 */ }
+    return;
+  }
+  if (muted) { keepAlive?.pause(); return; }
   if (!keepAlive) {
     keepAlive = new Audio(silentWavUrl());
     keepAlive.loop = true;
