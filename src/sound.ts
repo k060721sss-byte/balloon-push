@@ -14,6 +14,7 @@ const buffers: Record<string, AudioBuffer> = {};
 
 /** 사용자 입력 안에서 불러야 소리가 남 (브라우저 자동재생 정책) */
 export function unlock(): void {
+  mediaChannel();
   if (!ctx) {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
@@ -31,6 +32,40 @@ export function unlock(): void {
   if (ctx.state === 'suspended') void ctx.resume();
 }
 
+// 아이폰 무음 스위치를 켜도 소리 나게. iOS 16.4+는 audioSession 'playback'으로,
+// 그 전 iOS나 그게 안 먹는 기기는 소리 없는 <audio>를 계속 틀어 Web Audio를 '미디어' 채널로 보냄.
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let keepAlive: HTMLAudioElement | null = null;
+
+function silentWavUrl(): string {
+  const n = 4000; // 0.5초, 8kHz 8bit 모노
+  const b = new DataView(new ArrayBuffer(44 + n));
+  const w = (o: number, t: string) => { for (let i = 0; i < t.length; i++) b.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true);
+  b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true);
+  b.setUint16(32, 1, true); b.setUint16(34, 8, true); w(36, 'data'); b.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+
+function mediaChannel(): void {
+  if (!IOS || document.hidden) return;
+  if (muted) { keepAlive?.pause(); return; } // 게임 소리 끄면 다른 앱 음악을 끊지 않게
+  try {
+    const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (s) s.type = 'playback';
+  } catch { /* 무시 */ }
+  if (!keepAlive) {
+    keepAlive = new Audio(silentWavUrl());
+    keepAlive.loop = true;
+    keepAlive.setAttribute('playsinline', '');
+    keepAlive.setAttribute('x-webkit-airplay', 'deny');
+  }
+  if (keepAlive.paused) keepAlive.play().catch(() => { /* 무시 */ });
+}
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepAlive?.pause(); });
+
 async function loadFile(name: string, url: string) {
   try {
     const res = await fetch(url);
@@ -43,6 +78,7 @@ export function setMuted(m: boolean): void {
   try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch { /* 무시 */ }
   if (ctx && master) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.02);
   if (m) stopInflate();
+  mediaChannel();
 }
 
 function ready(): AudioContext | null {
