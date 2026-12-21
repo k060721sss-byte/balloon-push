@@ -5,6 +5,7 @@ import {
 } from './game';
 import { loadSave, snapshot, writeSave } from './save';
 import * as sound from './sound';
+import { applyStaticLang, tr, trf } from './lang';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 
@@ -82,8 +83,8 @@ const QUIPS = [
 let brokeAt = 0;
 function showBroke() {
   brokeAt = performance.now();
-  el.brokeStat.textContent = `${s.round}판 버팀 · ${best > 0 ? `최고 x ${fmtX(best)}` : '한 번도 못 챙김'}`;
-  el.brokeQuip.textContent = QUIPS[Math.floor(Math.random() * QUIPS.length)];
+  el.brokeStat.textContent = trf('{n}판 버팀 · {b}', { n: s.round, b: best > 0 ? trf('최고 x {x}', { x: fmtX(best) }) : tr('한 번도 못 챙김') });
+  el.brokeQuip.textContent = tr(QUIPS[Math.floor(Math.random() * QUIPS.length)]);
   window.setTimeout(sound.broke, 450);
 }
 
@@ -222,18 +223,18 @@ function balloonRadius(): number {
 function lastText(): string {
   const L = s.last;
   if (s.phase === 'popped' && L?.popAt) {
-    return `x ${fmtX(L.popAt)}에서 터짐 · 안전지대를 벗어남`;
+    return trf('x {x}에서 터짐 · 안전지대를 벗어남', { x: fmtX(L.popAt) });
   }
   if (s.phase === 'cashed' && L?.cashedAt) {
-    return `x ${fmtX(L.cashedAt)}에서 챙김`;
+    return trf('x {x}에서 챙김', { x: fmtX(L.cashedAt) });
   }
-  if (s.phase === 'gameover') return `판돈 ${fmt(s.stake)}도 없음. 처음부터 다시 하세요`;
-  if (!prev) return '빨간 바늘이 검은 칸에 있을 때만 누르세요';
+  if (s.phase === 'gameover') return trf('판돈 {n}도 없음. 처음부터 다시 하세요', { n: fmt(s.stake) });
+  if (!prev) return tr('빨간 바늘이 검은 칸에 있을 때만 누르세요');
   if (prev.kind === 'popped' && prev.popAt) {
     const diff = Math.abs(prev.popAt - s.multiplier);
-    return `지난 판: x ${fmtX(prev.popAt)}에서 터짐 · ${fmtX(diff)} 차이`;
+    return trf('지난 판: x {x}에서 터짐 · {d} 차이', { x: fmtX(prev.popAt), d: fmtX(diff) });
   }
-  return `지난 판: x ${fmtX(prev.cashedAt!)}에서 챙김`;
+  return trf('지난 판: x {x}에서 챙김', { x: fmtX(prev.cashedAt!) });
 }
 
 // ---------- 렌더 ----------
@@ -330,16 +331,16 @@ function render() {
   el.bank.textContent = `BANK ${fmt(s.bank)}`;
 
   if (s.phase === 'gameover') {
-    el.amountLabel.textContent = '남은 돈';
+    el.amountLabel.textContent = tr('남은 돈');
     el.amountValue.textContent = fmt(s.bank);
   } else if (s.phase === 'popped') {
-    el.amountLabel.textContent = '터졌다';
+    el.amountLabel.textContent = tr('터졌다');
     el.amountValue.textContent = '0';
   } else if (s.phase === 'cashed') {
-    el.amountLabel.textContent = '챙겼다';
+    el.amountLabel.textContent = tr('챙겼다');
     el.amountValue.textContent = `+${fmt(payout(s))}`;
   } else {
-    el.amountLabel.textContent = '지금 멈추면';
+    el.amountLabel.textContent = tr('지금 멈추면');
     el.amountValue.textContent = fmt(payout(s));
   }
 
@@ -348,8 +349,8 @@ function render() {
 
   const safe = inZone(s);
   el.meterLabel.textContent = stagePending(s)
-    ? `STAGE ${s.stage + 1} · 손 떼면 다음 단계`
-    : `STAGE ${s.stage + 1} · 안전지대에서만 불기`;
+    ? trf('STAGE {n} · 손 떼면 다음 단계', { n: s.stage + 1 })
+    : trf('STAGE {n} · 안전지대에서만 불기', { n: s.stage + 1 });
   syncZones();
   el.needle.style.left = `${(s.needle * 100).toFixed(2)}%`;
   el.needle.classList.toggle('out', !safe);
@@ -358,21 +359,21 @@ function render() {
 
   el.last.textContent = lastText();
 
-  el.best.textContent = best > 0 ? `최고 x ${fmtX(best)}` : '';
+  el.best.textContent = best > 0 ? trf('최고 x {x}', { x: fmtX(best) }) : '';
   el.soundBtn.textContent = sound.muted ? '🔇' : '🔊';
   el.soundBtn.classList.toggle('off', sound.muted);
-  el.soundBtn.setAttribute('aria-label', sound.muted ? '소리 켜기' : '소리 끄기');
+  el.soundBtn.setAttribute('aria-label', tr(sound.muted ? '소리 켜기' : '소리 끄기'));
   const broke = isBroke(s);
   el.broke.hidden = !broke;
   el.app.classList.toggle('is-broke', broke);
 
   if (s.phase === 'playing') {
-    el.pump.textContent = s.holding ? '부는 중…' : '꾹 눌러서 불기';
+    el.pump.textContent = tr(s.holding ? '부는 중…' : '꾹 눌러서 불기');
     el.cash.hidden = false;
     el.cash.disabled = !canCashOut(s);
-    el.cash.textContent = `${fmt(payout(s))} 챙기고 멈추기`;
+    el.cash.textContent = trf('{n} 챙기고 멈추기', { n: fmt(payout(s)) });
   } else {
-    el.pump.textContent = isBroke(s) ? '처음부터 다시' : '다음 판';
+    el.pump.textContent = tr(isBroke(s) ? '처음부터 다시' : '다음 판');
     el.cash.hidden = true;
   }
 }
@@ -404,6 +405,7 @@ function frame(t: number) {
   requestAnimationFrame(frame);
 }
 
+applyStaticLang();
 newRound();
 // 저장된 돈이 판돈보다 적은 채로 들어오면 바로 파산 화면
 if (isBroke(s)) showBroke();
