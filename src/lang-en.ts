@@ -2,7 +2,7 @@
 // 톤: 담담하게 파산을 구경하는 B급. 짧게 툭.
 export const EN: Record<string, string> = {
   // 페이지
-  '풍선 한 번 더 · 5분만': 'One More Pump · 5분만',
+  '풍선 한 번 더 · 5분만': 'One More Puff · 5분만',
   '타이밍 맞춰 불어라. 한 번만 더 불면 괜찮겠지. 아마도. 공식 딴짓 장소 5분만의 풍선 게임.': "Time your pumps. One more puff will be fine. Probably. The balloon game from 5분만, your official place to slack off.",
   '소리 끄기': 'Mute',
   '소리 켜기': 'Unmute',
