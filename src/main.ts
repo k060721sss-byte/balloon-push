@@ -5,8 +5,8 @@ import {
 } from './game';
 import { loadSave, snapshot, writeSave } from './save';
 import * as sound from './sound';
-import { DUEL, type RoundResult, type Score, judge, trimX } from './duel';
-import { createOnline } from './online';
+import { DUEL } from './duel';
+import { EMOTES, createOnline } from './online';
 import { applyStaticLang, tr, trf } from './lang';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -42,12 +42,15 @@ const el = {
   duelBar: $('duelBar'),
   duelClock: $('duelClock'),
   duelOpp: $('duelOpp'),
-  myPips: $('myPips'),
-  oppPips: $('oppPips'),
+  myMoney: $('myMoney'),
+  oppMoney: $('oppMoney'),
   duelCard: $('duelCard'),
   duelTitle: $('duelTitle'),
   duelStat: $('duelStat'),
   duelQuip: $('duelQuip'),
+  emotes: $('emotes'),
+  emoteMine: $('emoteMine'),
+  emoteOpp: $('emoteOpp'),
 };
 
 /** 혼자 하는 판. 대전 중엔 그대로 멈춰 둠 */
@@ -105,7 +108,7 @@ function showBroke() {
 }
 
 function doCash() {
-  if (online.active) { duelCash(); return; }
+  if (online.active) { duelSecond(); return; }
   const m = s.multiplier;
   const won = cashOut(s);
   if (won <= 0) return;
@@ -115,20 +118,30 @@ function doCash() {
 }
 
 // ---------- 온라인 대전 ----------
-let duelRng: () => number = Math.random;
 let soloLastPopAt: number | null = null;
 
 const DUEL_QUIPS = {
   win: ['폐활량으로 이겼습니다.', '적당히를 아는 사람.', '이 기세로 퇴근까지.'],
   lose: ['풍선 탓을 해봅시다.', '상대가 숨을 더 잘 쉬었을 뿐.', '한 번만 더 불걸. 아니, 덜 불걸.'],
-  draw: ['둘 다 할 일이 있을 텐데요.', '사이좋게 아무도 못 이김.'],
+};
+const POP_QUIPS = {
+  win: ['상대가 욕심냈습니다.', '넘기길 잘했습니다.', '훼방은 정정당당한 전략입니다.'],
+  lose: ['욕심이 과했습니다.', '그냥 넘길걸.', '상대가 지금 웃고 있습니다.'],
 };
 const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
-const fmtX2 = (m: number) => trimX(m).toFixed(2);
-const resultText = (r: RoundResult) => trf(r.popped ? 'x {x} 펑' : 'x {x} 챙김', { x: fmtX2(r.m) });
+const fmtX2 = (m: number) => (Math.floor(m * 100 + 1e-6) / 100).toFixed(2);
 
-function duelCard(kind: keyof typeof DUEL_QUIPS, title: string, stat: string, quip: string) {
-  el.duelCard.dataset.kind = kind;
+/** 내 쪽(왼쪽)이나 상대 쪽(오른쪽) 위로 떠올랐다 사라지는 글자 */
+function floatUp(text: string, mine: boolean, cls = '') {
+  const e = document.createElement('span');
+  e.className = cls;
+  e.textContent = text;
+  e.addEventListener('animationend', () => e.remove());
+  (mine ? el.emoteMine : el.emoteOpp).replaceChildren(e);
+}
+
+function duelCard(win: boolean, title: string, stat: string, quip: string) {
+  el.duelCard.dataset.kind = win ? 'win' : 'lose';
   el.duelTitle.textContent = tr(title);
   el.duelStat.textContent = stat;
   el.duelQuip.textContent = tr(quip);
@@ -140,66 +153,80 @@ const online = createOnline(el.onlinePanel, {
     release();
     soloLastPopAt = lastPopAt;
     prev = null;
-    s = createGame();
   },
   onExit() {
-    release();
+    dropPointer();
     s = solo;
     lastPopAt = soloLastPopAt;
     prev = null;
     el.duelCard.hidden = true;
     el.shards.replaceChildren();
   },
-  onPrepare() {
-    release();
-    s = createGame();
+  onPrepare(ball) {
+    dropPointer();
+    s = ball;
     lastPopAt = null;
     el.duelCard.hidden = true;
     el.shards.replaceChildren();
     vis.r = 0;
     vis.v = 0;
   },
-  onGo(rng) {
-    duelRng = rng;
-    startRound(s, rng);
+  onTurn(mine) {
+    dropPointer();
     kick(60);
+    if (!mine) return;
     sound.stageUp();
+    navigator.vibrate?.([20, 40, 20]);
   },
-  onTimeUp() {
-    release();
-    if (s.phase !== 'playing') return;
-    s.phase = 'cashed';
-    s.last = { kind: 'cashed', cashedAt: s.multiplier };
-    online.finish({ popped: false, m: s.multiplier });
+  onRelease: () => release(),
+  onRivalBlow(on) {
+    if (on) { sound.startInflate(); kick(110); } else { sound.stopInflate(); kick(-70, 0); }
   },
-  onReveal(mine, theirs) {
-    const o = judge(mine, theirs);
-    const kind = o > 0 ? 'win' : o < 0 ? 'lose' : 'draw';
-    const quip = mine.popped && theirs.popped ? '둘 다 욕심냈습니다.'
-      : theirs.popped ? '상대가 욕심냈습니다.'
-        : mine.popped ? '욕심이 과했습니다.'
-          : o > 0 ? '한 숨 더 분 보람.' : o < 0 ? '한 숨이 모자랐습니다.' : '소름 돋게 똑같이 불었습니다.';
-    duelCard(kind, o > 0 ? '+1점' : o < 0 ? '뺏김' : '무승부', trf('나 {a} · 상대 {b}', { a: resultText(mine), b: resultText(theirs) }), quip);
-    if (o > 0) sound.cash();
-    else if (o < 0) sound.broke();
+  onSabotaged() {
+    flash('shake', 400);
+    navigator.vibrate?.([30, 30, 30, 30, 30]);
   },
-  onFinal(score: Score) {
-    release();
+  onEmote(emoji, mine) {
+    floatUp(emoji, mine);
+  },
+  onEarn(amount, mine) {
+    floatUp(`+${fmt(amount)}`, mine, 'earn');
+    if (mine) sound.cash();
+  },
+  onPop(byMe, timeUp, paid) {
+    dropPointer();
+    popFx();
+    const stat = trf(byMe ? '내가 x {x}에서 {how}' : '상대가 x {x}에서 {how}', { x: fmtX2(s.multiplier), how: tr(timeUp ? '시간 초과' : '터뜨림') });
+    duelCard(!byMe, byMe ? `-${fmt(paid)}` : `+${fmt(paid)}`, stat, pick(byMe ? POP_QUIPS.lose : POP_QUIPS.win));
+    if (!byMe) window.setTimeout(sound.cash, 350);
+  },
+  onFinal() {
+    dropPointer();
     const left = online.oppGone;
-    const d = left ? 1 : score.me - score.opp;
-    const kind = d > 0 ? 'win' : d < 0 ? 'lose' : 'draw';
-    duelCard(kind, d > 0 ? '승리' : d < 0 ? '패배' : '무승부', `${score.me} : ${score.opp}`, left ? '상대가 나갔어요. 이긴 걸로 칩시다.' : pick(DUEL_QUIPS[kind]));
-    if (d > 0) sound.cash();
-    else if (d < 0) sound.broke();
+    const me = online.myMoney;
+    const opp = online.oppMoney;
+    const win = left || me > opp;
+    const title = left ? '승리' : online.oppBroke ? '상대 파산' : online.myBroke ? '파산' : win ? '승리' : me === opp ? '무승부' : '패배';
+    duelCard(win, title, trf('나 {a} · 상대 {b}', { a: fmt(me), b: fmt(opp) }), left ? '상대가 나갔어요. 이긴 걸로 칩시다.' : pick(win ? DUEL_QUIPS.win : DUEL_QUIPS.lose));
+    if (win) sound.cash();
+    else sound.broke();
   },
 });
 
-function duelCash() {
-  if (online.stage === 'final') { online.close(); return; }
-  if (online.stage !== 'play' || cashOut(s) <= 0) return;
-  navigator.vibrate?.(20);
-  online.finish({ popped: false, m: s.multiplier });
+/** 대전 중 둘째 버튼: 넘기기 / 끝난 뒤엔 나가기 */
+function duelSecond() {
+  if (online.stage === 'final') online.close();
+  else if (online.canPass) { navigator.vibrate?.(20); online.pass(); }
 }
+
+EMOTES.forEach((e, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn';
+  b.textContent = e;
+  b.addEventListener('click', () => { b.blur(); online.emote(i); });
+  el.emotes.append(b);
+});
 
 el.onlineBtn.addEventListener('click', () => {
   el.onlineBtn.blur();
@@ -225,12 +252,20 @@ function danger(): number {
 // ---------- 입력 ----------
 let activePointer: number | null = null;
 
+/** 누르고 있던 손가락만 잊음 (풍선은 안 건드림) */
+function dropPointer() {
+  activePointer = null;
+  el.pump.classList.remove('pressed');
+  sound.stopInflate();
+}
+
 function release() {
+  if (online.active && !online.myTurn) return; // 상대가 불고 있는 풍선
   if (activePointer === null && !s.holding) return;
   activePointer = null;
   const wasHolding = s.holding;
-  const staged = pressEnd(s, online.active ? duelRng : Math.random);
-  online.setBlowing(false);
+  const staged = pressEnd(s);
+  online.sync();
   sound.stopInflate();
   el.pump.classList.remove('pressed');
   if (wasHolding) kick(-70, 0); // 바람 멈추면 살짝 쪼그라들었다 출렁
@@ -246,17 +281,18 @@ function release() {
 
 function primaryDown() {
   sound.unlock();
+  if (online.active) {
+    if (online.stage === 'final') online.rematch();
+    else if (online.sabotage()) navigator.vibrate?.(20);
+    if (!online.canPump) return false;
+  }
   if (s.phase === 'playing') {
     pressStart(s);
     sound.startInflate();
     kick(110); // 첫 숨
     el.pump.classList.add('pressed');
-    online.setBlowing(true);
+    online.sync();
     return true;
-  }
-  if (online.active) {
-    online.rematch();
-    return false;
   }
   if (isBroke(s)) {
     if (performance.now() - brokeAt < 700) return false;
@@ -329,6 +365,13 @@ function burst(r: number) {
   }
 }
 
+function popFx() {
+  burst(Math.max(40, vis.r));
+  flash('shake', 400);
+  navigator.vibrate?.([40, 30, 80]);
+  sound.pop();
+}
+
 /** 배수 → 풍선 반지름. 터지는 지점과 무관하게 배수만 따라감 (x1 → 40, 점점 145에 수렴) */
 function radiusFor(m: number): number {
   return 40 + 105 * (1 - 1 / Math.max(1, m));
@@ -341,9 +384,9 @@ function balloonRadius(): number {
 function lastText(): string {
   const L = s.last;
   if (online.active) {
-    if (online.stage === 'count') return tr('둘 다 똑같은 칸이 나옵니다');
-    if (online.stage === 'play' && !online.myDone) return tr('시간이 끝나면 그 크기로 자동으로 챙깁니다');
-    return '';
+    if (online.stage === 'count') return tr('불어서 키운 만큼 내 돈. 터뜨리면 풍선 값을 물어줍니다');
+    if (online.stage !== 'play') return '';
+    return trf(online.myTurn ? '터뜨리면 상대에게 {n}' : '상대가 터뜨리면 나에게 {n}', { n: fmt(online.turnRisk) });
   }
   if (s.phase === 'popped' && L?.popAt) {
     return trf('x {x}에서 터짐 · 안전지대를 벗어남', { x: fmtX(L.popAt) });
@@ -503,47 +546,53 @@ function render() {
     el.pump.textContent = tr(isBroke(s) ? '처음부터 다시' : '다음 판');
     el.cash.hidden = true;
   }
-  if (online.active) renderDuel();
-}
-
-function pips(box: HTMLElement, n: number) {
-  if (box.childElementCount !== DUEL.winScore) {
-    box.replaceChildren(...Array.from({ length: DUEL.winScore }, () => document.createElement('i')));
-  }
-  [...box.children].forEach((c, i) => c.classList.toggle('on', i < n));
+  if (online.active) { renderDuel(); return; }
+  el.app.dataset.turn = '';
+  el.emotes.hidden = true;
+  el.pump.classList.remove('btn-sabotage');
+  el.zoneBar.classList.remove('rush');
 }
 
 function oppText(): string {
   if (online.oppGone) return '상대가 나갔어요';
   if (online.stage === 'final') return online.oppAgain ? '상대가 한 판 더 하자는데요' : '';
   if (online.stage !== 'play') return '';
-  const r = online.oppResult;
-  if (r) return r.popped ? '상대 터짐! 챙기기만 하면 이김' : '상대는 챙겼음. 얼마나 불었는진 비밀';
-  return online.oppBlowing ? '상대 부는 중…' : '상대 눈치 보는 중';
+  if (s.rush > 0) return online.myTurn ? '상대가 훼방 놓는 중!' : '훼방 성공!';
+  if (online.myTurn) return '';
+  return s.holding ? '상대 부는 중…' : '상대 눈치 보는 중';
 }
 
 /** 대전 화면에서 혼자 하기와 다른 부분만 덮어씀 */
 function renderDuel() {
   const st = online.stage;
-  const sc = online.score;
-  // 공개 전에 점수가 먼저 오르지 않게: score는 둘 다 끝난 판만 셈
-  pips(el.myPips, sc.me);
-  pips(el.oppPips, sc.opp);
+  const playing = st === 'play';
+  const mine = online.myTurn;
+  el.myMoney.textContent = fmt(online.myMoney);
+  el.oppMoney.textContent = fmt(online.oppMoney);
+  // 풍선이 차례인 사람 쪽으로 넘어감
+  el.app.dataset.turn = playing || st === 'count' ? (mine ? 'me' : 'opp') : '';
+  el.zoneBar.classList.toggle('rush', playing && s.rush > 0);
   el.bank.textContent = '';
   el.best.textContent = '';
-  el.round.textContent = `ROUND ${String(Math.max(1, online.round)).padStart(2, '0')}`;
+  el.round.textContent = `ROUND ${Math.max(1, online.round)}/${DUEL.maxRounds}`;
   el.duelOpp.textContent = tr(oppText());
-  el.duelClock.textContent = st === 'play' ? String(online.secondsLeft) : st === 'final' ? '' : 'VS';
-  el.duelClock.classList.toggle('hot', st === 'play' && online.secondsLeft <= 5);
+  el.duelClock.textContent = playing ? String(online.secondsLeft) : st === 'final' ? '' : 'VS';
+  el.duelClock.classList.toggle('hot', playing && online.secondsLeft <= 3);
 
   if (st === 'count' || st === 'ready') {
-    el.amountLabel.textContent = tr('곧 시작');
+    el.amountLabel.textContent = tr(st === 'ready' ? '곧 시작' : mine ? '내가 먼저' : '상대가 먼저');
     el.amountValue.textContent = st === 'count' ? String(online.secondsLeft) : '…';
+  } else if (playing) {
+    el.amountLabel.textContent = tr(mine ? '내 차례 · 지금 넘기면' : '상대 차례 · 지금 넘기면 상대가');
+    el.amountValue.textContent = `+${fmt(online.turnEarn)}`;
   } else {
-    if (s.phase === 'gameover') el.amountLabel.textContent = '';
+    el.amountLabel.textContent = tr('터졌다');
     el.amountValue.textContent = `x ${fmtX2(s.multiplier)}`;
   }
 
+  const watching = playing && !mine;
+  el.emotes.hidden = !watching;
+  el.pump.classList.toggle('btn-sabotage', watching);
   if (st === 'final') {
     const gone = online.oppGone;
     el.pump.textContent = tr(gone ? '상대가 나갔어요' : online.again ? '상대 기다리는 중…' : '한 판 더');
@@ -553,11 +602,17 @@ function renderDuel() {
     el.cash.textContent = tr('나가기');
     return;
   }
-  const playing = st === 'play' && s.phase === 'playing';
-  el.pump.disabled = !playing;
-  if (!playing) el.pump.textContent = tr(st === 'play' ? '상대 기다리는 중…' : st === 'reveal' ? '결과 발표' : '준비…');
-  el.cash.hidden = !playing;
-  el.cash.textContent = trf('x {x}에서 챙기기', { x: fmtX2(s.multiplier) });
+  if (watching) {
+    el.pump.textContent = trf('훼방 놓기 ({n}번 남음)', { n: online.sabotagesLeft });
+    el.pump.disabled = !online.canSabotage;
+  } else {
+    el.pump.disabled = !online.canPump;
+    if (!playing) el.pump.textContent = tr(st === 'reveal' ? '다음 판 준비 중…' : '준비…');
+    else if (!online.canPump) el.pump.textContent = tr('내 차례!');
+  }
+  el.cash.hidden = !playing || watching;
+  el.cash.disabled = !online.canPass;
+  el.cash.textContent = online.quotaMet ? trf('{n} 벌고 넘기기', { n: fmt(online.turnEarn) }) : trf('넘기려면 더 불기 {p}%', { p: Math.floor(online.quotaRatio * 100) });
 }
 
 // ---------- 루프 ----------
@@ -566,16 +621,13 @@ function frame(t: number) {
   const dt = Math.min(0.05, (t - lastT) / 1000);
   lastT = t;
   online.update();
-  for (const ev of tick(s, dt)) {
+  // 대전 중 터짐은 online이 onPop으로 알려줌
+  for (const ev of online.active ? online.step(dt) : tick(s, dt)) {
     if (ev.type === 'pop') {
-      activePointer = null;
-      el.pump.classList.remove('pressed');
-      burst(Math.max(40, vis.r));
-      flash('shake', 400);
-      navigator.vibrate?.([40, 30, 80]);
-      sound.pop();
-      if (online.active) online.finish({ popped: true, m: s.multiplier });
-      else if (isBroke(s)) showBroke();
+      if (online.active) continue;
+      dropPointer();
+      popFx();
+      if (isBroke(s)) showBroke();
     } else if (ev.type === 'step') {
       // 0.1 오를 때마다 '훅' 하고 한 번씩 부풀어 오르는 느낌
       kick(45 + 70 * danger(), 0.35);

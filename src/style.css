@@ -269,15 +269,39 @@ html, body {
 .duel-bar[hidden], .app.is-duel .sub { display: none; }
 .duel-side { display: flex; align-items: center; gap: 8px; }
 .duel-side.opp { justify-content: flex-end; }
-.pips { display: flex; gap: 4px; }
-.pips i { width: 11px; height: 11px; border: 1.5px solid var(--ink); border-radius: 50%; }
-.pips i.on { background: var(--red); border-color: var(--red); }
+/* 지금 차례인 쪽 */
+.app[data-turn='me'] .duel-side.mine b, .app[data-turn='opp'] .duel-side.opp b { background: var(--ink); color: #fff; padding: 2px 7px; }
+.balloon-svg, .mult { transition: translate 0.35s cubic-bezier(.3,1.4,.5,1); }
+.app[data-turn='me'] :is(.balloon-svg, .mult) { translate: -22px 0; }
+.app[data-turn='opp'] :is(.balloon-svg, .mult) { translate: 22px 0; }
+.app[data-turn='opp'] .meter { opacity: 0.6; }
+.zone-bar.rush { animation: rush 0.12s linear infinite; }
+.zone-bar.rush .needle { box-shadow: 0 0 0 4px rgba(229, 51, 42, 0.3); }
+@keyframes rush { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+.btn-sabotage { background: var(--red); }
+/* 이모지 줄은 둘째 버튼 자리를 그대로 씀 */
+.emotes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.emotes { height: 52px; }
+.emotes[hidden] { display: none; }
+.app.is-duel #cash[hidden]:has(+ .emotes:not([hidden])) { display: none; }
+.emotes .btn { font-size: 24px; background: transparent; border: 1.5px solid var(--line); touch-action: manipulation; }
+.emote { position: absolute; top: 4%; font-size: 56px; line-height: 1; pointer-events: none; z-index: 2; }
+.emote.mine { left: 4px; }
+.emote.opp { right: 4px; }
+.emote span { display: block; animation: emote 1.5s cubic-bezier(.3,1.6,.5,1) forwards; }
+@keyframes emote {
+  0% { transform: scale(0) rotate(-20deg); }
+  20%, 75% { transform: scale(1) rotate(0); opacity: 1; }
+  100% { transform: translateY(-24px); opacity: 0; }
+}
+.duel-money { font: 700 17px var(--num); font-variant-numeric: tabular-nums; }
+.emote .earn { font: 700 26px var(--num); color: var(--ink); }
 .duel-clock { font: 700 22px var(--num); font-variant-numeric: tabular-nums; min-height: 28px; }
 .duel-clock.hot { color: var(--red); }
 .duel-opp { grid-column: 1 / -1; min-height: 18px; margin-top: 4px; font-size: 13px; text-align: right; color: var(--muted); }
-.app.is-duel .last { min-height: 1.3em; }
+.app.is-duel .last { min-height: 1.3em; color: var(--ink); }
 .duel-card .broke-stat { font-size: 13px; }
-.duel-card[data-kind='win'] .broke-title, .duel-card[data-kind='draw'] .broke-title { color: var(--ink); }
+.duel-card[data-kind='win'] .broke-title { color: var(--ink); }
 
 .online-panel {
   position: fixed;
@@ -343,7 +367,7 @@ html, body {
   .last { margin-top: 8px; }
   .actions { margin-top: 14px; gap: 8px; }
   .btn-primary { height: 56px; }
-  .btn-secondary { height: 46px; }
+  .btn-secondary, .emotes { height: 46px; }
 }
 
 /* 가로로 넓고 낮은 화면(폴드 펼침 가로, 폰 가로): 풍선 왼쪽, 조작 오른쪽 */

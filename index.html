@@ -40,9 +40,9 @@
     </p>
 
     <div class="duel-bar" id="duelBar" hidden>
-      <span class="duel-side"><b>나</b><span class="pips" id="myPips"></span></span>
+      <span class="duel-side mine"><b>나</b><span class="duel-money" id="myMoney"></span></span>
       <span class="duel-clock" id="duelClock"></span>
-      <span class="duel-side opp"><span class="pips" id="oppPips"></span><b>상대</b></span>
+      <span class="duel-side opp"><span class="duel-money" id="oppMoney"></span><b>상대</b></span>
       <span class="duel-opp" id="duelOpp"></span>
     </div>
 
@@ -68,6 +68,8 @@
         <p class="broke-stat" id="brokeStat"></p>
         <p class="broke-quip" id="brokeQuip"></p>
       </div>
+      <div class="emote mine" id="emoteMine"></div>
+      <div class="emote opp" id="emoteOpp"></div>
       <div class="broke duel-card" id="duelCard" hidden>
         <p class="broke-title" id="duelTitle"></p>
         <p class="broke-stat" id="duelStat"></p>
@@ -89,6 +91,7 @@
     <section class="actions">
       <button class="btn btn-primary" id="pump" type="button">꾹 눌러서 불기</button>
       <button class="btn btn-secondary" id="cash" type="button">챙기고 멈추기</button>
+      <div class="emotes" id="emotes" hidden></div>
     </section>
   </main>
   <div class="online-panel" id="onlinePanel" hidden></div>
