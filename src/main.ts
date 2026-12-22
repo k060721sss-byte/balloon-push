@@ -4,6 +4,8 @@ import {
   pressEnd, pressStart, resetGame, stagePending, startRound, tension, tick,
 } from './game';
 import { loadSave, snapshot, writeSave } from './save';
+import type { Kind } from './emoji-rig';
+import { createEmoteFx } from './emote-fx';
 import * as sound from './sound';
 import { DUEL } from './duel';
 import { EMOTES, createOnline } from './online';
@@ -51,6 +53,8 @@ const el = {
   emotes: $('emotes'),
   emoteMine: $('emoteMine'),
   emoteOpp: $('emoteOpp'),
+  stage: $('stage'),
+  fx: $<HTMLCanvasElement>('emoteFx'),
 };
 
 /** 혼자 하는 판. 대전 중엔 그대로 멈춰 둠 */
@@ -131,6 +135,11 @@ const POP_QUIPS = {
 const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 const fmtX2 = (m: number) => (Math.floor(m * 100 + 1e-6) / 100).toFixed(2);
 
+/** EMOTES와 같은 순서 */
+const EMOTE_KINDS: Kind[] = ['laugh', 'scream', 'yawn', 'clap'];
+const fx = createEmoteFx(el.fx, el.stage);
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
 /** 내 쪽(왼쪽)이나 상대 쪽(오른쪽) 위로 떠올랐다 사라지는 글자 */
 function floatUp(text: string, mine: boolean, cls = '') {
   const e = document.createElement('span');
@@ -151,11 +160,13 @@ function duelCard(win: boolean, title: string, stat: string, quip: string) {
 const online = createOnline(el.onlinePanel, {
   onEnter() {
     release();
+    sound.loadEmotes();
     soloLastPopAt = lastPopAt;
     prev = null;
   },
   onExit() {
     dropPointer();
+    fx.stop();
     s = solo;
     lastPopAt = soloLastPopAt;
     prev = null;
@@ -186,8 +197,9 @@ const online = createOnline(el.onlinePanel, {
     flash('shake', 400);
     navigator.vibrate?.([30, 30, 30, 30, 30]);
   },
-  onEmote(emoji, mine) {
-    floatUp(emoji, mine);
+  onEmote(i, mine) {
+    if (calm.matches) floatUp(EMOTES[i], mine);
+    else fx.emote(EMOTE_KINDS[i], mine, mine ? el.emotes.children[i] : el.oppMoney);
   },
   onEarn(amount, mine) {
     floatUp(`+${fmt(amount)}`, mine, 'earn');
@@ -198,6 +210,8 @@ const online = createOnline(el.onlinePanel, {
     popFx();
     const stat = trf(byMe ? '내가 x {x}에서 {how}' : '상대가 x {x}에서 {how}', { x: fmtX2(s.multiplier), how: tr(timeUp ? '시간 초과' : '터뜨림') });
     duelCard(!byMe, byMe ? `-${fmt(paid)}` : `+${fmt(paid)}`, stat, pick(byMe ? POP_QUIPS.lose : POP_QUIPS.win));
+    // 내가 터뜨리면 상대가 비웃고, 상대가 터뜨리면 상대가 비명
+    if (!calm.matches) fx.takeover(byMe ? 'laugh' : 'scream', 0.45);
     if (!byMe) window.setTimeout(sound.cash, 350);
   },
   onFinal() {

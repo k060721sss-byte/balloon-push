@@ -15,9 +15,10 @@ const VERSION = 2;
 const BEAT_PLAY = 250;
 const BEAT = 1000;
 const GONE_AFTER = 15000;
-const REVEAL_TIME = 3000;
+/** 터진 뒤 결과 화면(ms). 앞 2.5초는 이모지가 화면 가득 비웃음 */
+const REVEAL_TIME = 4300;
 export const EMOTES = ['😂', '😱', '🥱', '👏'];
-const EMOTE_GAP = 400;
+const EMOTE_GAP = 500;
 
 export type Stage = 'off' | 'menu' | 'search' | 'ready' | 'count' | 'play' | 'reveal' | 'final';
 
@@ -35,7 +36,8 @@ export interface OnlineHooks {
   onRivalBlow(on: boolean): void;
   /** 상대가 내 바늘에 훼방 */
   onSabotaged(): void;
-  onEmote(emoji: string, mine: boolean): void;
+  /** i: EMOTES 번호 */
+  onEmote(i: number, mine: boolean): void;
   /** 풍선을 키우고 넘겨서 돈을 벎 */
   onEarn(amount: number, mine: boolean): void;
   /** paid: 터뜨린 쪽이 상대에게 준 돈 */
@@ -350,10 +352,9 @@ export function createOnline(panel: HTMLElement, hooks: OnlineHooks) {
     if (!active()) return;
     if (m.t === 'e') {
       const now = performance.now();
-      const e = EMOTES[m.i as number];
-      if (typeof e === 'string' && now - rivalEmoteAt > EMOTE_GAP / 2) {
+      if (typeof m.i === 'number' && m.i in EMOTES && now - rivalEmoteAt > EMOTE_GAP / 2) {
         rivalEmoteAt = now;
-        hooks.onEmote(e, false);
+        hooks.onEmote(m.i, false);
       }
       return;
     }
@@ -500,7 +501,7 @@ export function createOnline(panel: HTMLElement, hooks: OnlineHooks) {
       if (!active() || oppGone || now - emoteAt < EMOTE_GAP) return;
       emoteAt = now;
       matcher?.send({ t: 'e', i });
-      hooks.onEmote(EMOTES[i], true);
+      hooks.onEmote(i, true);
     },
     rematch() {
       if (stage !== 'final' || oppGone || again) return;
