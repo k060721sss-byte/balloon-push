@@ -25,7 +25,10 @@
 <body>
   <main class="app" id="app">
     <header class="top">
-      <span id="round">ROUND 01</span>
+      <span class="top-left">
+        <span id="round">ROUND 01</span>
+        <button class="online-btn" id="onlineBtn" type="button">온라인 대전</button>
+      </span>
       <span class="top-right">
         <span id="bank">BANK 50,000</span>
         <button class="sound" id="soundBtn" type="button" aria-label="소리 끄기">🔊</button>
@@ -35,6 +38,13 @@
       <span>바늘이 검은 칸일 때만 불 것. 갈수록 칸이 갈라짐</span>
       <span class="best" id="best"></span>
     </p>
+
+    <div class="duel-bar" id="duelBar" hidden>
+      <span class="duel-side"><b>나</b><span class="pips" id="myPips"></span></span>
+      <span class="duel-clock" id="duelClock"></span>
+      <span class="duel-side opp"><span class="pips" id="oppPips"></span><b>상대</b></span>
+      <span class="duel-opp" id="duelOpp"></span>
+    </div>
 
     <section class="amount">
       <p class="amount-label" id="amountLabel">지금 멈추면</p>
@@ -58,6 +68,11 @@
         <p class="broke-stat" id="brokeStat"></p>
         <p class="broke-quip" id="brokeQuip"></p>
       </div>
+      <div class="broke duel-card" id="duelCard" hidden>
+        <p class="broke-title" id="duelTitle"></p>
+        <p class="broke-stat" id="duelStat"></p>
+        <p class="broke-quip" id="duelQuip"></p>
+      </div>
     </section>
 
     <section class="meter">
@@ -76,6 +91,7 @@
       <button class="btn btn-secondary" id="cash" type="button">챙기고 멈추기</button>
     </section>
   </main>
+  <div class="online-panel" id="onlinePanel" hidden></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

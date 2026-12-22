@@ -5,6 +5,8 @@ import {
 } from './game';
 import { loadSave, snapshot, writeSave } from './save';
 import * as sound from './sound';
+import { DUEL, type RoundResult, type Score, judge, trimX } from './duel';
+import { createOnline } from './online';
 import { applyStaticLang, tr, trf } from './lang';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -35,9 +37,23 @@ const el = {
   broke: $('broke'),
   brokeStat: $('brokeStat'),
   brokeQuip: $('brokeQuip'),
+  onlineBtn: $<HTMLButtonElement>('onlineBtn'),
+  onlinePanel: $('onlinePanel'),
+  duelBar: $('duelBar'),
+  duelClock: $('duelClock'),
+  duelOpp: $('duelOpp'),
+  myPips: $('myPips'),
+  oppPips: $('oppPips'),
+  duelCard: $('duelCard'),
+  duelTitle: $('duelTitle'),
+  duelStat: $('duelStat'),
+  duelQuip: $('duelQuip'),
 };
 
-const s: GameState = createGame();
+/** 혼자 하는 판. 대전 중엔 그대로 멈춰 둠 */
+const solo: GameState = createGame();
+/** 지금 화면에 보이는 판 (혼자 하기 또는 대전) */
+let s: GameState = solo;
 
 // ---------- 저장된 기록 ----------
 const saved = loadSave();
@@ -89,6 +105,7 @@ function showBroke() {
 }
 
 function doCash() {
+  if (online.active) { duelCash(); return; }
   const m = s.multiplier;
   const won = cashOut(s);
   if (won <= 0) return;
@@ -96,6 +113,100 @@ function doCash() {
   sound.cash();
   navigator.vibrate?.(20);
 }
+
+// ---------- 온라인 대전 ----------
+let duelRng: () => number = Math.random;
+let soloLastPopAt: number | null = null;
+
+const DUEL_QUIPS = {
+  win: ['폐활량으로 이겼습니다.', '적당히를 아는 사람.', '이 기세로 퇴근까지.'],
+  lose: ['풍선 탓을 해봅시다.', '상대가 숨을 더 잘 쉬었을 뿐.', '한 번만 더 불걸. 아니, 덜 불걸.'],
+  draw: ['둘 다 할 일이 있을 텐데요.', '사이좋게 아무도 못 이김.'],
+};
+const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+const fmtX2 = (m: number) => trimX(m).toFixed(2);
+const resultText = (r: RoundResult) => trf(r.popped ? 'x {x} 펑' : 'x {x} 챙김', { x: fmtX2(r.m) });
+
+function duelCard(kind: keyof typeof DUEL_QUIPS, title: string, stat: string, quip: string) {
+  el.duelCard.dataset.kind = kind;
+  el.duelTitle.textContent = tr(title);
+  el.duelStat.textContent = stat;
+  el.duelQuip.textContent = tr(quip);
+  el.duelCard.hidden = false;
+}
+
+const online = createOnline(el.onlinePanel, {
+  onEnter() {
+    release();
+    soloLastPopAt = lastPopAt;
+    prev = null;
+    s = createGame();
+  },
+  onExit() {
+    release();
+    s = solo;
+    lastPopAt = soloLastPopAt;
+    prev = null;
+    el.duelCard.hidden = true;
+    el.shards.replaceChildren();
+  },
+  onPrepare() {
+    release();
+    s = createGame();
+    lastPopAt = null;
+    el.duelCard.hidden = true;
+    el.shards.replaceChildren();
+    vis.r = 0;
+    vis.v = 0;
+  },
+  onGo(rng) {
+    duelRng = rng;
+    startRound(s, rng);
+    kick(60);
+    sound.stageUp();
+  },
+  onTimeUp() {
+    release();
+    if (s.phase !== 'playing') return;
+    s.phase = 'cashed';
+    s.last = { kind: 'cashed', cashedAt: s.multiplier };
+    online.finish({ popped: false, m: s.multiplier });
+  },
+  onReveal(mine, theirs) {
+    const o = judge(mine, theirs);
+    const kind = o > 0 ? 'win' : o < 0 ? 'lose' : 'draw';
+    const quip = mine.popped && theirs.popped ? '둘 다 욕심냈습니다.'
+      : theirs.popped ? '상대가 욕심냈습니다.'
+        : mine.popped ? '욕심이 과했습니다.'
+          : o > 0 ? '한 숨 더 분 보람.' : o < 0 ? '한 숨이 모자랐습니다.' : '소름 돋게 똑같이 불었습니다.';
+    duelCard(kind, o > 0 ? '+1점' : o < 0 ? '뺏김' : '무승부', trf('나 {a} · 상대 {b}', { a: resultText(mine), b: resultText(theirs) }), quip);
+    if (o > 0) sound.cash();
+    else if (o < 0) sound.broke();
+  },
+  onFinal(score: Score) {
+    release();
+    const left = online.oppGone;
+    const d = left ? 1 : score.me - score.opp;
+    const kind = d > 0 ? 'win' : d < 0 ? 'lose' : 'draw';
+    duelCard(kind, d > 0 ? '승리' : d < 0 ? '패배' : '무승부', `${score.me} : ${score.opp}`, left ? '상대가 나갔어요. 이긴 걸로 칩시다.' : pick(DUEL_QUIPS[kind]));
+    if (d > 0) sound.cash();
+    else if (d < 0) sound.broke();
+  },
+});
+
+function duelCash() {
+  if (online.stage === 'final') { online.close(); return; }
+  if (online.stage !== 'play' || cashOut(s) <= 0) return;
+  navigator.vibrate?.(20);
+  online.finish({ popped: false, m: s.multiplier });
+}
+
+el.onlineBtn.addEventListener('click', () => {
+  el.onlineBtn.blur();
+  sound.unlock();
+  if (online.active) online.close();
+  else { release(); online.open(); }
+});
 
 // ---------- 풍선 물리 (스프링) ----------
 const vis = { r: 40, v: 0, punch: 0, time: 0, limitR: 145 };
@@ -118,7 +229,8 @@ function release() {
   if (activePointer === null && !s.holding) return;
   activePointer = null;
   const wasHolding = s.holding;
-  const staged = pressEnd(s);
+  const staged = pressEnd(s, online.active ? duelRng : Math.random);
+  online.setBlowing(false);
   sound.stopInflate();
   el.pump.classList.remove('pressed');
   if (wasHolding) kick(-70, 0); // 바람 멈추면 살짝 쪼그라들었다 출렁
@@ -139,7 +251,12 @@ function primaryDown() {
     sound.startInflate();
     kick(110); // 첫 숨
     el.pump.classList.add('pressed');
+    online.setBlowing(true);
     return true;
+  }
+  if (online.active) {
+    online.rematch();
+    return false;
   }
   if (isBroke(s)) {
     if (performance.now() - brokeAt < 700) return false;
@@ -169,6 +286,7 @@ el.cash.addEventListener('click', doCash);
 
 // 데스크톱: 스페이스 꾹 = 불기, Enter = 챙기기
 window.addEventListener('keydown', (e) => {
+  if (online.panelOpen) return; // 방 코드 입력 중
   if (e.code === 'Space') {
     e.preventDefault();
     if (!e.repeat) primaryDown();
@@ -222,6 +340,11 @@ function balloonRadius(): number {
 
 function lastText(): string {
   const L = s.last;
+  if (online.active) {
+    if (online.stage === 'count') return tr('둘 다 똑같은 칸이 나옵니다');
+    if (online.stage === 'play' && !online.myDone) return tr('시간이 끝나면 그 크기로 자동으로 챙깁니다');
+    return '';
+  }
   if (s.phase === 'popped' && L?.popAt) {
     return trf('x {x}에서 터짐 · 안전지대를 벗어남', { x: fmtX(L.popAt) });
   }
@@ -363,10 +486,14 @@ function render() {
   el.soundBtn.textContent = sound.muted ? '🔇' : '🔊';
   el.soundBtn.classList.toggle('off', sound.muted);
   el.soundBtn.setAttribute('aria-label', tr(sound.muted ? '소리 켜기' : '소리 끄기'));
-  const broke = isBroke(s);
+  const broke = !online.active && isBroke(s);
   el.broke.hidden = !broke;
-  el.app.classList.toggle('is-broke', broke);
+  el.app.classList.toggle('is-broke', broke || !el.duelCard.hidden);
+  el.app.classList.toggle('is-duel', online.active);
+  el.duelBar.hidden = !online.active;
+  el.onlineBtn.textContent = tr(online.active ? '나가기' : '온라인 대전');
 
+  el.pump.disabled = false;
   if (s.phase === 'playing') {
     el.pump.textContent = tr(s.holding ? '부는 중…' : '꾹 눌러서 불기');
     el.cash.hidden = false;
@@ -376,6 +503,61 @@ function render() {
     el.pump.textContent = tr(isBroke(s) ? '처음부터 다시' : '다음 판');
     el.cash.hidden = true;
   }
+  if (online.active) renderDuel();
+}
+
+function pips(box: HTMLElement, n: number) {
+  if (box.childElementCount !== DUEL.winScore) {
+    box.replaceChildren(...Array.from({ length: DUEL.winScore }, () => document.createElement('i')));
+  }
+  [...box.children].forEach((c, i) => c.classList.toggle('on', i < n));
+}
+
+function oppText(): string {
+  if (online.oppGone) return '상대가 나갔어요';
+  if (online.stage === 'final') return online.oppAgain ? '상대가 한 판 더 하자는데요' : '';
+  if (online.stage !== 'play') return '';
+  const r = online.oppResult;
+  if (r) return r.popped ? '상대 터짐! 챙기기만 하면 이김' : '상대는 챙겼음. 얼마나 불었는진 비밀';
+  return online.oppBlowing ? '상대 부는 중…' : '상대 눈치 보는 중';
+}
+
+/** 대전 화면에서 혼자 하기와 다른 부분만 덮어씀 */
+function renderDuel() {
+  const st = online.stage;
+  const sc = online.score;
+  // 공개 전에 점수가 먼저 오르지 않게: score는 둘 다 끝난 판만 셈
+  pips(el.myPips, sc.me);
+  pips(el.oppPips, sc.opp);
+  el.bank.textContent = '';
+  el.best.textContent = '';
+  el.round.textContent = `ROUND ${String(Math.max(1, online.round)).padStart(2, '0')}`;
+  el.duelOpp.textContent = tr(oppText());
+  el.duelClock.textContent = st === 'play' ? String(online.secondsLeft) : st === 'final' ? '' : 'VS';
+  el.duelClock.classList.toggle('hot', st === 'play' && online.secondsLeft <= 5);
+
+  if (st === 'count' || st === 'ready') {
+    el.amountLabel.textContent = tr('곧 시작');
+    el.amountValue.textContent = st === 'count' ? String(online.secondsLeft) : '…';
+  } else {
+    if (s.phase === 'gameover') el.amountLabel.textContent = '';
+    el.amountValue.textContent = `x ${fmtX2(s.multiplier)}`;
+  }
+
+  if (st === 'final') {
+    const gone = online.oppGone;
+    el.pump.textContent = tr(gone ? '상대가 나갔어요' : online.again ? '상대 기다리는 중…' : '한 판 더');
+    el.pump.disabled = gone || online.again;
+    el.cash.hidden = false;
+    el.cash.disabled = false;
+    el.cash.textContent = tr('나가기');
+    return;
+  }
+  const playing = st === 'play' && s.phase === 'playing';
+  el.pump.disabled = !playing;
+  if (!playing) el.pump.textContent = tr(st === 'play' ? '상대 기다리는 중…' : st === 'reveal' ? '결과 발표' : '준비…');
+  el.cash.hidden = !playing;
+  el.cash.textContent = trf('x {x}에서 챙기기', { x: fmtX2(s.multiplier) });
 }
 
 // ---------- 루프 ----------
@@ -383,6 +565,7 @@ let lastT = performance.now();
 function frame(t: number) {
   const dt = Math.min(0.05, (t - lastT) / 1000);
   lastT = t;
+  online.update();
   for (const ev of tick(s, dt)) {
     if (ev.type === 'pop') {
       activePointer = null;
@@ -391,7 +574,8 @@ function frame(t: number) {
       flash('shake', 400);
       navigator.vibrate?.([40, 30, 80]);
       sound.pop();
-      if (isBroke(s)) showBroke();
+      if (online.active) online.finish({ popped: true, m: s.multiplier });
+      else if (isBroke(s)) showBroke();
     } else if (ev.type === 'step') {
       // 0.1 오를 때마다 '훅' 하고 한 번씩 부풀어 오르는 느낌
       kick(45 + 70 * danger(), 0.35);
@@ -401,7 +585,7 @@ function frame(t: number) {
   if (s.holding) sound.updateInflate(s.multiplier, danger());
   updateBalloon(dt);
   render();
-  writeSave(snapshot(s, best));
+  writeSave(snapshot(solo, best));
   requestAnimationFrame(frame);
 }
 
@@ -409,7 +593,8 @@ applyStaticLang();
 newRound();
 // 저장된 돈이 판돈보다 적은 채로 들어오면 바로 파산 화면
 if (isBroke(s)) showBroke();
+online.joinFromLink();
 requestAnimationFrame(frame);
 
 // 개발 중 콘솔에서 상태 확인/조작용
-if (import.meta.env.DEV) Object.assign(window, { __game: s, __tick: tick });
+if (import.meta.env.DEV) Object.defineProperty(window, '__game', { get: () => s });
