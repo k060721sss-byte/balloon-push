@@ -285,6 +285,8 @@ html, body {
 .emotes[hidden] { display: none; }
 .app.is-duel #cash[hidden]:has(+ .emotes:not([hidden])) { display: none; }
 .emotes .btn { font-size: 24px; background: transparent; border: 1.5px solid var(--line); touch-action: manipulation; }
+.emote-fx { position: fixed; pointer-events: none; z-index: 5; }
+.emote-fx[hidden] { display: none; }
 .emote { position: absolute; top: 4%; font-size: 56px; line-height: 1; pointer-events: none; z-index: 2; }
 .emote.mine { left: 4px; }
 .emote.opp { right: 4px; }

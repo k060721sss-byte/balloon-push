@@ -1,6 +1,11 @@
 // 효과음. 바람·터짐은 Web Audio 합성, 동전·쪼그라듦은 Earshot 음원(버튼 게임과 같은 파일).
 import coinUrl from './assets/coin.mp3';
 import deflateUrl from './assets/deflate.mp3';
+import laughUrl from './assets/emote/laugh.mp3';
+import gaspUrl from './assets/emote/gasp.mp3';
+import yawnUrl from './assets/emote/yawn.mp3';
+import clapUrl from './assets/emote/clap.mp3';
+import screamUrl from './assets/emote/scream.mp3';
 
 const MUTE_KEY = 'balloon.muted';
 
@@ -94,17 +99,18 @@ function noiseBuffer(c: AudioContext, sec: number): AudioBuffer {
   return b;
 }
 
-function playFile(name: string, vol = 1, rate = 1) {
+function playFile(name: string, vol = 1, rate = 1, delay = 0): AudioBufferSourceNode | null {
   const c = ready();
   const buf = buffers[name];
-  if (!c || !buf) return;
+  if (!c || !buf) return null;
   const src = c.createBufferSource();
   src.buffer = buf;
   src.playbackRate.value = rate;
   const g = c.createGain();
   g.gain.value = vol;
   src.connect(g).connect(master!);
-  src.start();
+  src.start(c.currentTime + Math.max(0, delay));
+  return src;
 }
 
 // ---------- 바람 넣기 (누르는 동안 계속) ----------
@@ -219,4 +225,29 @@ export function stageUp(): void {
     o.start(at);
     o.stop(at + 0.15);
   });
+}
+
+// ---------- 대전 이모지 목소리 ----------
+// freesound.org CC0: 웃음 697899, 놀람 180005, 하품 579666, 박수 561020, 비명 219654
+const EMOTE_URLS = { laugh: laughUrl, scream: gaspUrl, yawn: yawnUrl, clap: clapUrl, 'scream-big': screamUrl };
+export type EmoteVoice = keyof typeof EMOTE_URLS;
+let emoteLoading = false;
+let voice: AudioBufferSourceNode | null = null;
+
+/** 대전에 들어올 때만 내려받음 */
+export function loadEmotes(): void {
+  if (emoteLoading || !ctx) return;
+  emoteLoading = true;
+  for (const [k, url] of Object.entries(EMOTE_URLS)) void loadFile(`emote-${k}`, url);
+}
+
+export function stopEmote(): void {
+  try { voice?.stop(); } catch { /* 이미 끝남 */ }
+  voice = null;
+}
+
+/** delay초 뒤 재생. 겹치면 앞의 것을 끊음 */
+export function emote(name: EmoteVoice, delay = 0): void {
+  stopEmote();
+  voice = playFile(`emote-${name}`, 0.8, 1, delay);
 }
