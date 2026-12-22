@@ -35,6 +35,10 @@ export const ZONE = {
   baseSpeed: 0.45,
   speedPow: 0.5,
   maxSpeed: 2.2,
+  /** 훼방(온라인 대전): 남은 시간이 rushOn 이하일 때 바늘이 rushMul배, 최대 rushMax */
+  rushOn: 1.2,
+  rushMul: 1.8,
+  rushMax: 3,
   /** 밖에 나가도 이 시간까지는 봐줌 (입력 지연 보정) */
   grace: 0.06,
 };
@@ -68,6 +72,8 @@ export interface GameState {
   needle: number;
   needleDir: 1 | -1;
   outsideTime: number;
+  /** 훼방 남은 시간(초). 혼자 할 땐 항상 0 */
+  rush: number;
   /** 현재 적용된 단계와 안전지대 (누르는 동안엔 절대 안 바뀜) */
   stage: number;
   zones: Zone[];
@@ -86,6 +92,7 @@ export function createGame(): GameState {
     needle: 0,
     needleDir: 1,
     outsideTime: 0,
+    rush: 0,
     stage: 0,
     zones: [{ c: 0.5, w: ZONE.stages[0].width }],
     last: null,
@@ -174,7 +181,12 @@ export function inZone(s: GameState): boolean {
 }
 
 function moveNeedle(s: GameState, dt: number): void {
-  let p = s.needle + s.needleDir * needleSpeed(s.multiplier) * dt;
+  let v = needleSpeed(s.multiplier);
+  if (s.rush > 0) {
+    if (s.rush <= ZONE.rushOn) v = Math.min(ZONE.rushMax, v * ZONE.rushMul);
+    s.rush = Math.max(0, s.rush - dt);
+  }
+  let p = s.needle + s.needleDir * v * dt;
   // 양 끝에서 튕김
   while (p < 0 || p > 1) {
     if (p > 1) { p = 2 - p; s.needleDir = -1; }
