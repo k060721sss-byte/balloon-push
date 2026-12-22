@@ -1,6 +1,7 @@
 // 온라인 매칭: 방 코드 / 아무나 매칭. 공개 MQTT 브로커를 우체국처럼 씀. (What If Wars의 src/net/match.js를 옮긴 것)
 //  - 각자 자기 우편함 토픽(p/<내 id>)을 구독하고, 상대 우편함에 JSON을 보냄
 //  - 방 코드: room/<코드> 에 방장 id를 남겨둠(retained) → 손님이 읽고 방장 우편함에 join
+//    브로커가 retained를 보관해주지 않을 때도 있어서, 손님은 room에 ask를 보내 방장에게 직접 물어봄 → 방장이 id를 다시 보냄
 //  - 아무나: lobby 에 기다리는 사람 id를 남겨둠(retained) → 다음 사람이 읽고 join, 응답 없으면 자기가 대기자가 됨
 import { createRelay } from './mqtt';
 
@@ -48,6 +49,7 @@ export async function createMatcher(hooks: MatcherHooks): Promise<Matcher> {
   let pending: string | null = null;    // join 보내고 답 기다리는 상대
   let roomCode: string | null = null;
   let roomTaken = false;
+  let putRoom: (() => void) | null = null;   // 방 표시 (다시) 남기기
   let joinT = 0, refreshT = 0, resendT = 0, seq = 0;
   const tried = new Set<string>();
   const timers = new Set<number>();
@@ -82,6 +84,7 @@ export async function createMatcher(hooks: MatcherHooks): Promise<Matcher> {
       client.unsubscribe(roomTopic(roomCode));
     }
     mode = null;
+    putRoom = null;
     roomCode = null;
     pending = null;
   }
@@ -127,6 +130,7 @@ export async function createMatcher(hooks: MatcherHooks): Promise<Matcher> {
       return;
     }
     if (roomCode && topic === roomTopic(roomCode)) {
+      if (mode === 'host' && putRoom && msg.startsWith('{"ask"')) { putRoom(); return; }
       const id = idOf(msg);
       if (peer || !id || id === me) return;
       if (mode === 'host') roomTaken = true;
@@ -198,16 +202,19 @@ export async function createMatcher(hooks: MatcherHooks): Promise<Matcher> {
       }
       if (!roomCode) { fail('서버에 연결하지 못했어요. 잠시 후 다시 해보세요'); return null; }
       const topic = roomTopic(roomCode);
-      const put = () => client.publish(topic, JSON.stringify({ id: me }), true);
-      put();
-      refreshT = window.setInterval(put, 20000);
+      putRoom = () => client.publish(topic, JSON.stringify({ id: me }), true);
+      putRoom();
+      refreshT = window.setInterval(putRoom, 20000);
       return roomCode;
     },
     join(code) {
       mode = 'join';
       roomCode = code;
       client.subscribe(roomTopic(code));
-      later(3000, () => { if (!tried.size) fail('방을 찾을 수 없어요'); });
+      const ask = () => { if (!tried.size) client.publish(roomTopic(code), JSON.stringify({ ask: me })); };
+      ask();
+      refreshT = window.setInterval(ask, 1000);
+      later(7000, () => { if (!tried.size) fail('방을 찾을 수 없어요'); });
     },
     send(m) { if (peer) sendTo(peer, m); },
     close() {
