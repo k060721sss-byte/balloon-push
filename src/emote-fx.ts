@@ -1,6 +1,6 @@
 // 대전 이모지 연출: 이모지가 날아와 확 커지면서 사람처럼 웃고·하품하고·비명 지르고·박수 친다.
 //  - emote: 풍선 자리에서만 그림. 바늘과 버튼은 가리지 않아 부는 사람이 불리하지 않음
-//  - '동작 줄이기' 설정(윈도우에서 애니메이션을 꺼둔 PC 포함)이면 날아오기·확대·회전 없이 제자리에서 나타남. 표정과 소리는 그대로
+//  - '동작 줄이기' 설정(윈도우에서 애니메이션을 꺼둔 PC 포함)이어도 똑같이 나옴
 //  - takeover: 풍선이 터진 뒤(조작 없는 시간)에만 쓰는 화면 가득 연출
 import { type Kind, POSE, type Pose, back, face, hand, hands, lerp, ss } from './emoji-rig';
 import { LANG } from './lang';
@@ -71,7 +71,6 @@ interface Takeover { kind: 'laugh' | 'scream'; at: number }
 /** @param area 이모지가 놀 수 있는 자리(풍선 칸) */
 export function createEmoteFx(canvas: HTMLCanvasElement, area: HTMLElement) {
   const ctx = canvas.getContext('2d')!;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let flies: Fly[] = [];
   let big: Takeover | null = null;
   let raf = 0, W = 0, H = 0;
@@ -131,13 +130,12 @@ export function createEmoteFx(canvas: HTMLCanvasElement, area: HTMLElement) {
     const R = Math.min(box.w * 0.36, box.h * (handy ? 0.33 : 0.4));
     const x1 = box.x + box.w * (f.mine ? 0.42 : 0.58);
     const y1 = box.y + box.h * (handy ? 0.42 : 0.5);
-    const k = calm.matches ? 1 : Math.min(1, t / 0.26);
+    const k = Math.min(1, t / 0.26);
     const out = ss(LIFE - 0.22, LIFE, t);
     const x = lerp(f.x0, x1, ss(0, 1, k));
     const y = lerp(f.y0, y1, ss(0, 1, k)) - Math.sin(k * Math.PI) * 40;
-    const size = R * lerp(0.16, 1, back(k)) * (calm.matches ? 1 : 1 - out);
+    const size = R * lerp(0.16, 1, back(k)) * (1 - out);
     if (size < 1) return;
-    canvas.style.opacity = String(calm.matches ? Math.min(ss(0, 0.2, t), 1 - out) : 1);
     if (f.kind === 'laugh') {
       for (let i = 0; i < 6; i++) {
         const q = t - VOICE_AT - i * 0.17;
@@ -156,8 +154,7 @@ export function createEmoteFx(canvas: HTMLCanvasElement, area: HTMLElement) {
     const cx = W / 2, cy = H * 0.48;
     const full = Math.hypot(W, H) * 0.56;
     const shown = ss(0, 0.22, t) * (1 - ss(TAKEOVER - 0.24, TAKEOVER, t));
-    const r = calm.matches ? full : full * shown;
-    canvas.style.opacity = String(calm.matches ? shown : 1);
+    const r = full * shown;
     if (r < 1) return;
     ctx.save();
     ctx.beginPath();
@@ -167,7 +164,7 @@ export function createEmoteFx(canvas: HTMLCanvasElement, area: HTMLElement) {
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(255,255,255,.1)';
     for (let i = 0; i < 12; i++) {
-      const a = (calm.matches ? 0 : t * 0.5) + (i * Math.PI) / 6;
+      const a = t * 0.5 + (i * Math.PI) / 6;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, full, a, a + Math.PI / 12);
@@ -188,7 +185,7 @@ export function createEmoteFx(canvas: HTMLCanvasElement, area: HTMLElement) {
       const word = LANG === 'en' ? ['NO', 'OO'] : ['으', '악'];
       word.forEach((w, i) => letter(w, cx + (i ? 1 : -1) * R * 0.5, cy - R * 1.45 + Math.sin(t * 50 + i) * 3, R * 0.62 * s, (i ? 1 : -1) * 0.12, '#fff'));
     }
-    const zoom = calm.matches ? 1 : lerp(0.5, 1, back(Math.min(1, t / 0.3))) * (1 + 0.06 * ss(0.3, TAKEOVER, t));
+    const zoom = lerp(0.5, 1, back(Math.min(1, t / 0.3))) * (1 + 0.06 * ss(0.3, TAKEOVER, t));
     draw(ctx, b.kind, cx, cy, R * zoom, t);
     if (b.kind === 'laugh' && v > 0.15) {
       // 화면 밖의 나를 가리킴
