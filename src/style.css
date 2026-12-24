@@ -364,6 +364,37 @@ html, body {
 }
 @keyframes online-puff { from { transform: scale(0.55); } to { transform: scale(1.1); } }
 
+/* --- 크기 랭킹 --- */
+/* 좁은 폰: 🏆이 늘어도 머리줄이 두 줄로 안 꺾이게 */
+@media (max-width: 380px) { .top { font-size: 12px; letter-spacing: 0; } .top-left, .top-right { gap: 6px; } }
+.is-duel .rank-btn, .rank-btn[hidden] { display: none; }
+.rank-up { z-index: 3; }
+.rank-up .broke-title { font-family: var(--num); font-size: 34px; white-space: nowrap; }
+.rank-up .broke-stat { margin: 0 0 8px; font-weight: 700; letter-spacing: 0.1em; }
+.board-body { display: flex; flex-direction: column; min-height: 220px; justify-content: center; }
+.pod { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.pod-spot { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.pod-nick { max-width: 100%; margin-top: 4px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pod-nick.empty { margin-bottom: 6px; color: var(--muted); }
+.pod-size { margin-bottom: 6px; font: 700 15px var(--num); font-variant-numeric: tabular-nums; }
+.pod-step { width: 100%; display: grid; place-items: center; background: var(--line); font: 700 18px var(--num); }
+.pod-step.p1 { height: 52px; background: var(--ink); color: #fff; }
+.pod-step.p2 { height: 38px; }
+.pod-step.p3 { height: 28px; }
+.pod-spot.me .pod-nick { color: var(--red); }
+.board-list { list-style: none; max-height: 190px; margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; text-align: left; font-size: 14px; }
+.board-list li { display: flex; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.board-list .rk { width: 34px; font: 700 14px var(--num); }
+.board-list .nk { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-list .sz { font: 700 14px var(--num); font-variant-numeric: tabular-nums; }
+.board-list .me { color: var(--red); font-weight: 700; }
+.board-list .gap { justify-content: center; border: none; padding: 2px; }
+.board-total { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.board-mine .btn { width: 100%; }
+.board-mine .online-join input { font: 700 16px var(--kr); }
+.online-card .online-join .board-dice { flex: none; width: 48px; padding: 0; background: none; border: 1.5px solid var(--ink); font-size: 20px; }
+.board-form .online-err { min-height: 20px; margin-top: 6px; }
+
 /* --- 낮은 화면(폴드 커버·펼침 등): 한 화면에 버튼까지 다 보이게 --- */
 @media (max-height: 800px) {
   .app { height: 100dvh; padding-top: max(18px, env(safe-area-inset-top)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }

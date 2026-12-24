@@ -10,7 +10,7 @@ export const CONFIG = {
   /** 배수 = e^(GROWTH * 누른 초). 1.0x → 2.0x 약 2초 */
   growth: Math.LN2 / 2,
   /** 저장된 최고 배수 상한 */
-  maxPop: 100,
+  maxPop: 1000,
 };
 
 export interface ZoneStage {
