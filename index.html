@@ -12,6 +12,10 @@
   setInterval(function(){ if (!document.hidden) gtag('event', 'still_here'); }, 15000);
 </script>
   <meta charset="UTF-8" />
+<script>
+  // PC에서 5분만을 거쳐 들어왔으면 브라우저 '이전'이 있으니 5분만 홈 버튼을 숨긴다. 폰이거나 링크로 바로 들어온 사람에겐 그대로 보인다
+  if (matchMedia("(hover: hover) and (pointer: fine)").matches && history.length > 1 && /^https:\/\/(www\.)?5bunman\.kr\//.test(document.referrer)) document.documentElement.classList.add("no-home");
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#F1EFEA" />
   <title>풍선 한 번 더 · 5분만</title>

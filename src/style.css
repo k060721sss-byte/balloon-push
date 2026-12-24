@@ -253,7 +253,7 @@ html, body {
 .top { flex-wrap: wrap; row-gap: 6px; }
 .top-home { flex: 0 0 100%; }
 .home-link { display: inline-block; padding: 4px 8px 4px 0; font: 700 13px var(--kr); letter-spacing: 0; color: var(--ink); text-decoration: none; }
-.is-duel .top-home { display: none; }
+.is-duel .top-home, .no-home .top-home { display: none; }
 .top-left { display: flex; align-items: center; gap: 10px; }
 .online-btn {
   font: 700 12px var(--kr);
