@@ -249,6 +249,11 @@ html, body {
 }
 
 /* --- 온라인 대전 --- */
+/* 5분만 홈으로: 세로 화면은 맨 윗줄, 가로 화면은 같은 줄 맨 왼쪽. 온라인 대전 중에는 숨김(나가기 버튼이 있음) */
+.top { flex-wrap: wrap; row-gap: 6px; }
+.top-home { flex: 0 0 100%; }
+.home-link { display: inline-block; padding: 4px 8px 4px 0; font: 700 13px var(--kr); letter-spacing: 0; color: var(--ink); text-decoration: none; }
+.is-duel .top-home { display: none; }
 .top-left { display: flex; align-items: center; gap: 10px; }
 .online-btn {
   font: 700 12px var(--kr);
@@ -391,6 +396,8 @@ html, body {
       "stage .";
   }
   .top { grid-area: top; }
+  .top-home { flex: none; margin-right: 10px; }
+  .top-left { margin-right: auto; }
   .sub, .duel-bar { grid-area: sub; }
   .amount { grid-area: amount; }
   .stage { grid-area: stage; min-height: 0; margin: 8px 0 0; }
