@@ -9,6 +9,7 @@ import { createEmoteFx } from './emote-fx';
 import * as sound from './sound';
 import { DUEL } from './duel';
 import { EMOTES, createOnline } from './online';
+import { createBoard } from './board';
 import { applyStaticLang, tr, trf } from './lang';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -41,6 +42,11 @@ const el = {
   brokeQuip: $('brokeQuip'),
   onlineBtn: $<HTMLButtonElement>('onlineBtn'),
   onlinePanel: $('onlinePanel'),
+  rankBtn: $<HTMLButtonElement>('rankBtn'),
+  rankPanel: $('rankPanel'),
+  rankUp: $('rankUp'),
+  rankUpTo: $('rankUpTo'),
+  rankUpText: $('rankUpText'),
   duelBar: $('duelBar'),
   duelClock: $('duelClock'),
   duelOpp: $('duelOpp'),
@@ -111,12 +117,50 @@ function showBroke() {
   window.setTimeout(sound.broke, 450);
 }
 
+// ---------- 크기 랭킹 ----------
+let rankUpTimer = 0;
+const board = createBoard(el.rankPanel, {
+  best: () => best,
+  onRankUp(from, to, passed) {
+    if (online.active || board.panelOpen || s.holding) return;
+    el.rankUpTo.textContent = trf('{a}위 → {b}위', { a: fmt(from), b: fmt(to) });
+    el.rankUpText.textContent = to === 1 ? tr('세상에서 제일 큰 풍선') : passed ? trf('{who} 제침', { who: passed }) : '';
+    el.rankUp.hidden = false;
+    sound.stageUp();
+    navigator.vibrate?.([20, 40, 60]);
+    window.clearTimeout(rankUpTimer);
+    rankUpTimer = window.setTimeout(hideRankUp, 2600);
+  },
+});
+function hideRankUp() { el.rankUp.hidden = true; }
+
+function openBoard() {
+  release();
+  hideRankUp();
+  board.open();
+}
+el.rankBtn.hidden = !board.on;
+el.rankBtn.addEventListener('click', () => { el.rankBtn.blur(); openBoard(); });
+
+/** 판이 끝난 시각. 챙기기를 두 번 눌러 같은 자리의 랭킹 버튼이 눌리는 걸 막음 */
+let endedAt = 0;
+
+/** 둘째 버튼: 부는 중엔 챙기기, 판이 끝나면 랭킹 */
+function secondClick() {
+  if (!online.active && s.phase !== 'playing') {
+    if (board.on && performance.now() - endedAt > 600) { el.cash.blur(); openBoard(); }
+    return;
+  }
+  doCash();
+}
+
 function doCash() {
   if (online.active) { duelSecond(); return; }
   const m = s.multiplier;
   const won = cashOut(s);
   if (won <= 0) return;
-  best = Math.max(best, m);
+  endedAt = performance.now();
+  if (m > best) { best = m; void board.submit(); }
   sound.cash();
   navigator.vibrate?.(20);
 }
@@ -158,6 +202,7 @@ function duelCard(win: boolean, title: string, stat: string, quip: string) {
 
 const online = createOnline(el.onlinePanel, {
   onEnter() {
+    hideRankUp();
     release();
     sound.loadEmotes();
     soloLastPopAt = lastPopAt;
@@ -312,6 +357,7 @@ function primaryDown() {
     prev = null;
     lastPopAt = null;
   }
+  hideRankUp();
   if (canStartRound(s)) newRound();
   return false;
 }
@@ -330,11 +376,11 @@ el.pump.addEventListener('pointerup', onUp);
 el.pump.addEventListener('pointercancel', onUp);
 el.pump.addEventListener('lostpointercapture', onUp);
 
-el.cash.addEventListener('click', doCash);
+el.cash.addEventListener('click', secondClick);
 
 // 데스크톱: 스페이스 꾹 = 불기, Enter = 챙기기
 window.addEventListener('keydown', (e) => {
-  if (online.panelOpen) return; // 방 코드 입력 중
+  if (online.panelOpen || board.panelOpen) return; // 방 코드·닉네임 입력 중
   if (e.code === 'Space') {
     e.preventDefault();
     if (!e.repeat) primaryDown();
@@ -556,7 +602,11 @@ function render() {
     el.cash.textContent = trf('{n} 챙기고 멈추기', { n: fmt(payout(s)) });
   } else {
     el.pump.textContent = tr(isBroke(s) ? '처음부터 다시' : '다음 판');
-    el.cash.hidden = true;
+    el.cash.hidden = !board.on;
+    el.cash.disabled = false;
+    el.cash.textContent = board.nick
+      ? board.rank ? trf('내 순위 {n}위 · 랭킹 보기', { n: fmt(board.rank) }) : tr('랭킹 보기')
+      : tr(best > 0 ? '내 풍선 랭킹에 올리기' : '크기 랭킹 보기');
   }
   if (online.active) { renderDuel(); return; }
   el.app.dataset.turn = '';
@@ -637,6 +687,7 @@ function frame(t: number) {
   for (const ev of online.active ? online.step(dt) : tick(s, dt)) {
     if (ev.type === 'pop') {
       if (online.active) continue;
+      endedAt = performance.now();
       dropPointer();
       popFx();
       if (isBroke(s)) showBroke();

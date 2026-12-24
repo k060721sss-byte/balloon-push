@@ -36,6 +36,7 @@
       </span>
       <span class="top-right">
         <span id="bank">BANK 50,000</span>
+        <button class="sound rank-btn" id="rankBtn" type="button" aria-label="크기 랭킹 보기" hidden>🏆</button>
         <button class="sound" id="soundBtn" type="button" aria-label="소리 끄기">🔊</button>
       </span>
     </header>
@@ -73,6 +74,11 @@
         <p class="broke-stat" id="brokeStat"></p>
         <p class="broke-quip" id="brokeQuip"></p>
       </div>
+      <div class="broke rank-up" id="rankUp" hidden>
+        <p class="broke-stat">RANK UP</p>
+        <p class="broke-title" id="rankUpTo"></p>
+        <p class="broke-quip" id="rankUpText"></p>
+      </div>
       <div class="emote mine" id="emoteMine"></div>
       <div class="emote opp" id="emoteOpp"></div>
       <div class="broke duel-card" id="duelCard" hidden>
@@ -101,6 +107,7 @@
   </main>
   <canvas class="emote-fx" id="emoteFx" aria-hidden="true" hidden></canvas>
   <div class="online-panel" id="onlinePanel" hidden></div>
+  <div class="online-panel" id="rankPanel" hidden></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
