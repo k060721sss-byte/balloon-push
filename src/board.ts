@@ -212,8 +212,16 @@ export function createBoard(panel: HTMLElement, hooks: BoardHooks) {
   // 지난번에 못 올린 기록이 있으면 올리고, 내 순위를 알아둠
   if (on && me.nick) void submit().then(() => { if (!rank) void top(); });
 
+  /** 계정에서 다른 기기 기록을 받아 왔을 때: 저장된 닉네임·번호를 다시 읽음 */
+  function reload() {
+    Object.assign(me, loadMe());
+    rank = 0;
+    if (on && me.nick) void submit().then(() => { if (!rank) void top(); });
+    if (!panel.hidden) void draw();
+  }
+
   return {
-    on, open, submit,
+    on, open, submit, reload,
     get panelOpen() { return !panel.hidden; },
     get rank() { return rank; },
     get nick() { return me.nick; },
