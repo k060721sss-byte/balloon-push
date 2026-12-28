@@ -2,6 +2,7 @@ import {
   type GameState, type LastResult,
   canCashOut, canStartRound, cashOut, createGame, inZone, isBroke, payout,
   pressEnd, pressStart, resetGame, stagePending, startRound, tension, tick,
+  CONFIG,
 } from './game';
 import { loadSave, snapshot, writeSave } from './save';
 import type { Kind } from './emoji-rig';
@@ -703,6 +704,22 @@ function frame(t: number) {
   writeSave(snapshot(solo, best));
   requestAnimationFrame(frame);
 }
+
+// 5분만 계정에서 다른 기기 기록을 받아 오면 (홈 레포의 account.js가 localStorage를 바꾼 뒤 보냄)
+document.addEventListener('acct:changed', () => {
+  const d = loadSave() ?? { bank: CONFIG.startBank, round: 0, best: 0 };
+  const now = snapshot(solo, best);
+  best = d.best;
+  // 불고 있거나 대전 중이면 돈·판은 하던 대로 두고 최고 기록만 받음
+  if ((d.bank !== now.bank || d.round !== now.round) && !online.active && !(solo.phase === 'playing' && solo.holdTime > 0)) {
+    resetGame(solo);
+    solo.bank = d.bank;
+    solo.round = d.round;
+    newRound();
+    if (isBroke(solo)) showBroke();
+  }
+  board.reload();
+});
 
 applyStaticLang();
 newRound();
